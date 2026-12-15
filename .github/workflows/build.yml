@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       parts:
-        description: "runtime, server, proxy or all"
+        description: "runtime, server, proxy, all, or windows (probe build of the server with Visual Studio, not in all)"
         default: "all"
       server_ref:
         description: "EternityCore branch or commit"
@@ -127,3 +127,61 @@ jobs:
         with:
           name: proxy-linux-x64
           path: dist/
+
+  # Probe build: the server with Visual Studio 2022, as vMaNGOS's own CI does it (dep/windows has the
+  # libraries). Collects every compiler error into errors.txt instead of stopping at the first.
+  windows:
+    if: contains(inputs.parts, 'windows')
+    runs-on: windows-2022
+    steps:
+      - name: Access to the code
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
+        run: '[ -n "$TOKEN" ] || { echo "::error::The secret EMBERKIN_SOURCE_TOKEN is missing"; exit 1; }'
+      - uses: actions/checkout@v4
+        with:
+          repository: madosa-dev/EternityCore
+          ref: ${{ inputs.server_ref }}
+          token: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
+          path: EternityCore
+      - name: Configure
+        shell: bash
+        run: |
+          cmake -S EternityCore -B build -G "Visual Studio 17 2022" -A x64 \
+            -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/stage/server" \
+            -DBUILD_EXTRACTORS=ON -DUSE_SCRIPTS=ON -DENABLE_MAILSENDER=OFF -DBUILD_WARNINGS_AS_ERROR=OFF
+      - name: Build
+        id: build
+        continue-on-error: true
+        shell: bash
+        run: |
+          cmake --build build --config Release -- //m //nologo //v:minimal "//flp:errorsonly;logfile=$GITHUB_WORKSPACE/errors.txt" \
+            "//flp1:warningsonly;logfile=$GITHUB_WORKSPACE/warnings.txt"
+      - name: What failed
+        if: always()
+        shell: bash
+        run: |
+          touch errors.txt warnings.txt
+          echo "errors: $(grep -c ': error ' errors.txt || true), warnings: $(grep -c ': warning ' warnings.txt || true)"
+          echo "--- errors by file"
+          grep ': error ' errors.txt | sed -E 's/\([0-9,]+\): error.*//; s#.*[\\/]EternityCore[\\/]##' | sort | uniq -c | sort -rn | head -60 || true
+          echo "--- errors by code"
+          grep -oE 'error (C|LNK)[0-9]+' errors.txt | sort | uniq -c | sort -rn | head -30 || true
+          {
+            echo "### Windows probe build"
+            echo "errors: $(grep -c ': error ' errors.txt || true), warnings: $(grep -c ': warning ' warnings.txt || true)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Install
+        if: steps.build.outcome == 'success'
+        shell: bash
+        run: cmake --install build --config Release
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: server-windows-probe
+          path: |
+            errors.txt
+            warnings.txt
+            stage/
+          if-no-files-found: warn
