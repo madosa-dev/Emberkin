@@ -168,20 +168,26 @@ Emberkin steht auf den Schultern anderer Projekte – danke an alle, die daran g
 Emberkins eigene Arbeit an diesen drei Teilen liegt in eigenen Repositories (Server, Addon, Proxy);
 jedes Release enthält ihren vollständigen Quellcode auf genau seinem Stand (`source-*.tar.gz`).
 
-**Werkzeuge, die Emberkin benutzt** (nicht enthalten, du installierst sie selbst)
+**Werkzeuge, die Emberkin benutzt** (nicht enthalten)
 
-- [Arctium WoW Launcher](https://arctium.io) – verbindet den Client mit eigenen Servern
-- [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) mit
-  [Proton](https://github.com/ValveSoftware/Proton) bzw. [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom) –
-  starten den Windows-Client unter Linux
-- [MariaDB](https://mariadb.org) oder [MySQL](https://www.mysql.com) – die Datenbank
+- [Arctium WoW Launcher](https://arctium.io) – verbindet den Client mit eigenen Servern (liegt im Client-Ordner)
+- [Proton](https://github.com/ValveSoftware/Proton) bzw. [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom) –
+  startet den Windows-Client unter Linux; umu-launcher lädt es beim ersten Spielstart selbst
 - [Claude](https://www.anthropic.com/claude) von Anthropic – lässt die Begleiter auf Wunsch frei antworten
   (eigener Zugang nötig)
 
-**Im Launcher enthalten**
+**Mitgeliefert** (unverändert, mit ihren Lizenzen)
 
-- [URW++ Core 35 Fonts](https://github.com/ArtifexSoftware/urw-base35-fonts): URW Bookman und P052
-  (AGPL-3.0 mit Font-Ausnahme)
+| Was | Wofür | Lizenz | Quellcode |
+|---|---|---|---|
+| CPython 3.13 aus [python-build-standalone](https://github.com/astral-sh/python-build-standalone) mit [PyMySQL](https://github.com/PyMySQL/PyMySQL) und dem [Anthropic-SDK](https://github.com/anthropics/anthropic-sdk-python) | Launcher (Laufzeit) | PSF; PyMySQL und SDK MIT | [cpython](https://github.com/python/cpython) |
+| [MariaDB Server](https://mariadb.org) 11.8 | die Datenbank (Laufzeit) | GPL-2.0 | [mariadb/server](https://github.com/MariaDB/server) |
+| [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) 1.4 | startet den Client mit Proton (Laufzeit) | GPL-3.0 | [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) |
+| [MariaDB Connector/C](https://github.com/mariadb-corporation/mariadb-connector-c), [OpenSSL 3](https://www.openssl.org), [zlib](https://zlib.net) und libstdc++ aus Ubuntu 24.04 | Bibliotheken des Servers | LGPL-2.1, Apache-2.0, zlib, GPL mit Laufzeit-Ausnahme | [Ubuntu-Pakete](https://packages.ubuntu.com/noble/) |
+| [.NET-Laufzeit](https://github.com/dotnet/runtime) | im Proxy enthalten | MIT | [dotnet/runtime](https://github.com/dotnet/runtime) |
+| [URW++ Core 35 Fonts](https://github.com/ArtifexSoftware/urw-base35-fonts): URW Bookman und P052 | Schrift des Launchers | AGPL-3.0 mit Font-Ausnahme | [urw-base35-fonts](https://github.com/ArtifexSoftware/urw-base35-fonts) |
+
+Welche Versionen genau in einem Release stecken, steht in seiner `manifest.json` und in `runtime/NOTICE`.
 
 ## Lizenz
 
