@@ -105,7 +105,8 @@ erzeugen und Updates, die nur geänderte Teile laden und vorher deine Charaktere
 
 - einen eigenen **World-of-Warcraft-Client 1.14.2.42597** (nicht enthalten)
 - den **Arctium WoW Launcher** im Client-Ordner (verbindet den Client mit eigenen Servern)
-- **Linux** (Windows folgt): MariaDB oder MySQL, `umu-launcher` mit Proton
+- **Linux** x86_64 (Windows folgt) – sonst nichts: Datenbank, Python und umu-launcher bringt Emberkin
+  selbst mit, Proton lädt umu beim ersten Spielstart
 - **Kartendaten** für den Server (nicht enthalten): entweder ein Paket von einer Adresse, die du
   bekommen hast, oder selbst erzeugt aus einem eigenen 1.12.1-Client – beides macht der Launcher
   auf der Seite „Einrichtung“
@@ -116,10 +117,11 @@ erzeugen und Updates, die nur geänderte Teile laden und vorher deine Charaktere
 curl -fsSL https://github.com/madosa-dev/Emberkin/releases/latest/download/emberkin-install.sh | bash
 ```
 
-Das Skript prüft dein System, bietet fehlende Pakete an (MariaDB, umu-launcher, GTK/WebKitGTK –
-installiert wird nur nach Rückfrage), lädt den Launcher aus dem neuesten Release, legt eine eigene
-Python-Umgebung an und einen Eintrag „Emberkin“ im Startmenü. Installiert wird nach `~/Games/Emberkin`
-(anderer Ort: `EMBERKIN_HOME=/pfad` davor setzen).
+Das Skript lädt den Launcher und seine Laufzeit (eigenes Python, eigene MariaDB, umu-launcher) aus dem
+neuesten Release, prüft die Prüfsummen und legt einen Eintrag „Emberkin“ im Startmenü an – ohne
+Systempakete, ohne sudo. Das Fenster nutzt GTK/WebKitGTK deines Systems, wo es sie gibt, sonst öffnet sich
+der Launcher im Browser. Installiert wird nach `~/Games/Emberkin` (anderer Ort: `EMBERKIN_HOME=/pfad`
+davor setzen).
 
 Danach führt dich der Launcher auf der Seite **Einrichtung** durch den Rest:
 
@@ -143,6 +145,7 @@ Unter [Releases](../../releases) liegt je Version:
 | `launcher.tar.gz` | der Launcher |
 | `sql.tar.gz`, `worlddb.sql.gz` | Datenbank-Änderungen und die Welt-Datenbank für eine Neuinstallation |
 | `source-*.tar.gz` | der Quellcode dieses Stands (GPL) |
+| `runtime-linux-x64.tar.gz` | die Laufzeit des Launchers: Python mit pymysql und anthropic, MariaDB, umu-launcher |
 | `emberkin-install.sh` | die Installation für einen neuen Linux-PC (siehe oben) |
 
 Der Launcher lädt bei einem Update nur die Teile, die sich geändert haben, sichert vorher deine
