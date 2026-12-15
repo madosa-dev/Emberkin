@@ -1,14 +1,105 @@
-# Emberkin
+<p align="center">
+  <img src="docs/images/emberkin-banner.svg" alt="Emberkin – Solo durch die alte Welt, mit Begleitern, die mitdenken" width="100%">
+</p>
 
-**Solo durch die alte Welt – mit Begleitern, die mitdenken.**
+Emberkin ist ein Einzelspieler-Server für World of Warcraft Classic (Server 1.12, Client 1.14.2). Du spielst
+allein, aber nicht einsam: Deine Begleiter kämpfen mit dir, übernehmen deine Quests, führen dich durch
+Dungeons, reden mit dir und warten am Lagerfeuer, wenn du offline bist. Ein eigener Launcher kümmert sich um
+Server, Datenbank, Updates und den Spielstart.
 
-Emberkin ist ein Einzelspieler-Server für World of Warcraft Classic (Server 1.12, Client 1.14.2) mit
-KI-Begleitern: Sie kämpfen mit dir, übernehmen deine Quests, sammeln, handeln, reden mit dir (auf Wunsch
-über Claude) und warten am Lagerfeuer, wenn du offline bist. Dazu gehört ein Launcher, der Server,
-Datenbank, Updates und den Spielstart übernimmt.
+<p align="center">
+  <img src="docs/images/launcher-home.png" alt="Der Emberkin-Launcher: Bloodbane und Shadowshield warten am Lagerfeuer" width="100%">
+</p>
 
 Dieses Repository enthält die **Releases** und den Launcher. Entwickelt wird in den Code-Repositories;
 jedes Release bringt den Quellcode genau seines Stands mit (siehe Lizenz).
+
+## Was Emberkin bietet
+
+### Begleiter mit eigenem Kopf
+
+- Du triffst Abenteurer in der Welt und lädst sie in deine Gruppe ein. Nach einer Weile gemeinsamer
+  Reise fragen sie, ob sie dauerhaft bleiben dürfen, und später sogar, ob sie in deine Charakterliste
+  wechseln sollen.
+- Jeder Begleiter hat seine Art: gesprächig, wortkarg, bequem, häuslich, Bastler oder Sammler. Das hört
+  man an jedem Satz, den er sagt.
+- Zuneigung wächst mit jedem Kampf und jeder Quest. Sie schaltet Vertrauen frei (Ausrüstung tauschen,
+  Taschen ordnen, Beschwören, Portale, Herstellen auf Wunsch) und bringt Eigenschaften wie *Nachteule*,
+  *Sammler* oder *Letztes Gefecht*.
+- Sie reden mit dir im Gruppenchat und im Flüstern. Sie kennen ihre Ausrüstung, Taschen, ihr Gold und
+  ihre Quests samt Fortschritt und antworten mit anklickbaren Gegenstands-Links. Mit einem eigenen Zugang
+  zu Claude antworten sie frei statt mit festen Sätzen.
+- Sie melden sich von selbst: wenn ein Kampf eng wird, wenn ihnen deine neue Rüstung gefällt, wenn das
+  Geld für den Flug nicht reicht.
+- Während du offline bist, üben sie ihren Beruf oder sammeln in der Wildnis. Einmal am Spieltag schicken
+  sie dir ein Paket mit der Post.
+
+### Kampf mit Plan
+
+- Rollen verteilen sich von selbst nach Talenten und Ausrüstung: Tank, Heiler, Schaden.
+- Die Begleiter lesen die echte Bedrohung des Servers, legen Ziele fest, unterbrechen Zauber und halten
+  Gegner mit Schaf, Kopfnuss oder Falle fest, ohne die Kontrolle versehentlich zu brechen.
+- Pulls werden geplant: Bereitschaftscheck, Pulls aus der Deckung, Patrouillen im Blick, Flächenschaden,
+  wenn er sich lohnt, und Rückzug, bevor alles kippt.
+- Heiler wählen Zauber und Rang nach dem Schaden, der wirklich ankommt, und nach dem Mana, das der Kampf
+  noch braucht. Nahkämpfer stehen im Rücken, Fernkämpfer verteilen sich.
+- Sie achten auf dich: Ein Tier, das du als Jäger zähmen willst, bleibt am Leben; als getarnter Schurke
+  bekommst du deinen Eröffnungsschlag; ein Lager, um das du einen Bogen machst, bleibt in Ruhe.
+- Begleiter-Tiere von Jägern und Hexenmeistern kämpfen mit, halten sich bei Pulls zurück und reisen mit.
+
+### Dungeons
+
+- Der Tank führt die Gruppe auf vorberechneten Wegen zu den Bossen, öffnet Türen per Schlüssel, Hebel
+  oder Gespräch und fragt dich an Abzweigungen.
+- Durchgesehen sind Ragefire Chasm, The Deadmines, Wailing Caverns, Shadowfang Keep, Blackfathom Deeps,
+  The Stockade, Gnomeregan, Razorfen Kraul, Scarlet Monastery, Razorfen Downs, Zul'Farrak und Maraudon.
+- Eigene Taktiken für Bosse mit besonderen Mechaniken, etwa Edwin VanCleef, Mekgineer Thermaplugg,
+  Mograine und Whitemane, das Pyramiden-Ereignis in Zul'Farrak und Darkmaster Gandling.
+
+### Quests
+
+- Teilst du eine Quest, nehmen die Begleiter sie an. Ist ihr Questlog voll, machen sie Platz und geben
+  dafür Quests ab, die du schon abgeschlossen hast.
+- Sie sammeln ihre Questgegenstände mit dir, auch einmalige Beute, stehlen als Schurken aus Taschen,
+  was ihre Quest verlangt, und begleiten dich bei Klassenquests.
+- Brichst du eine Quest ab, sagen dir die Begleiter, wer sie auch hat, und geben sie auf Wunsch mit ab.
+
+### Leben in der Welt
+
+- Helfer für alles, was allein mühsam ist: Bank, Auktionshaus (mit vollem Angebot), Reparatur, Post,
+  Flugpunkte, Lehrer für Klasse und Beruf, ein Handwerker und ein Plünderer.
+- Ein Laden gegen Gold, Berufe, die mit den Begleitern wachsen, und Vorräte, die sich selbst auffüllen:
+  Munition für Jäger, Essen und Wasser vom Magier.
+- Erfahrung, Gold und Erholung stellst du im Launcher ein.
+
+### Im Client: das PartyBot-Addon
+
+Ein eigenes Fenster für jeden Begleiter mit Ausrüstung, Taschen, Bank, Talenten und Quests, ein
+Gesprächsfenster mit Antworten zum Anklicken, Team-Taschen, eine Bedrohungsanzeige und Gruppenporträts.
+
+### Der Launcher
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/launcher-server.png" alt="Launcher, Seite Server: Datenbank, Login-Server, Weltserver, Proxy und Claude-Chat mit Zustand und Speicher"></td>
+    <td width="50%"><img src="docs/images/launcher-client.png" alt="Launcher, Seite Client: optimale Einstellungen, Proton-Version, GameMode, MangoHud und die Einstellungen des Spiels"></td>
+  </tr>
+  <tr>
+    <td>Server, Datenbank und Proxy starten mit einem Klick; Zustand und Protokolle auf einen Blick.</td>
+    <td>Proton, GameMode und MangoHud wählen; „Optimale Einstellungen“ prüft deinen PC und schlägt passende Grafikwerte vor.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/launcher-settings.png" alt="Launcher, Seite Einstellungen: Raten für Erfahrung, Gold und Erholung"></td>
+    <td><img src="docs/images/launcher-setup.png" alt="Launcher, Seite Einrichtung: Client-Ordner, Arctium, Server-Adresse, Addon, Proton und Wine-Prefix geprüft"></td>
+  </tr>
+  <tr>
+    <td>Raten für Erfahrung, Gold und Erholung und das Tempo der Begleiter.</td>
+    <td>Die Einrichtung prüft alles und repariert, was fehlt: Client, Addon, Kartendaten, Datenbank.</td>
+  </tr>
+</table>
+
+Dazu Konten anlegen, Addons ein- und ausschalten, Kartendaten laden oder aus einem eigenen 1.12.1-Client
+erzeugen und Updates, die nur geänderte Teile laden und vorher deine Charaktere sichern.
 
 ## Was du brauchst
 
