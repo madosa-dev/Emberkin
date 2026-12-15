@@ -19,6 +19,26 @@ jedes Release bringt den Quellcode genau seines Stands mit (siehe Lizenz).
   bekommen hast, oder selbst erzeugt aus einem eigenen 1.12.1-Client – beides macht der Launcher
   auf der Seite „Einrichtung“
 
+## Installation (Linux)
+
+```bash
+curl -fsSL https://github.com/madosa-dev/Emberkin/releases/latest/download/emberkin-install.sh | bash
+```
+
+Das Skript prüft dein System, bietet fehlende Pakete an (MariaDB, umu-launcher, GTK/WebKitGTK –
+installiert wird nur nach Rückfrage), lädt den Launcher aus dem neuesten Release, legt eine eigene
+Python-Umgebung an und einen Eintrag „Emberkin“ im Startmenü. Installiert wird nach `~/Games/Emberkin`
+(anderer Ort: `EMBERKIN_HOME=/pfad` davor setzen).
+
+Danach führt dich der Launcher auf der Seite **Einrichtung** durch den Rest:
+
+1. **Herunterladen und einrichten** – Server, Proxy, Addon und eine eigene Datenbank (ein, zwei Minuten)
+2. **Kartendaten** – ein Paket laden oder aus deinem 1.12.1-Client erzeugen (etwa eine Stunde)
+3. **Client-Ordner** wählen – Server-Adresse und Addon trägt der Launcher selbst ein
+4. **Konto** anlegen (Seite „Konten“) und als Spielkonto wählen
+
+Dann **Spielen**. Updates holst du später unter Einrichtung → Updates.
+
 ## Releases
 
 Unter [Releases](../../releases) liegt je Version:
@@ -32,6 +52,7 @@ Unter [Releases](../../releases) liegt je Version:
 | `launcher.tar.gz` | der Launcher |
 | `sql.tar.gz`, `worlddb.sql.gz` | Datenbank-Änderungen und die Welt-Datenbank für eine Neuinstallation |
 | `source-*.tar.gz` | der Quellcode dieses Stands (GPL) |
+| `emberkin-install.sh` | die Installation für einen neuen Linux-PC (siehe oben) |
 
 Der Launcher lädt bei einem Update nur die Teile, die sich geändert haben, sichert vorher deine
 Charaktere und spielt Datenbank-Änderungen selbst ein.
