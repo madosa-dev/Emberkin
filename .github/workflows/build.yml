@@ -154,10 +154,11 @@ jobs:
       - name: Build
         id: build
         continue-on-error: true
-        shell: bash
+        shell: pwsh       # passes MSBuild's /switches as they are (Git Bash would rewrite them)
         run: |
-          cmake --build build --config Release -- //m //nologo //v:minimal "//flp:errorsonly;logfile=$GITHUB_WORKSPACE/errors.txt" \
-            "//flp1:warningsonly;logfile=$GITHUB_WORKSPACE/warnings.txt"
+          cmake --build build --config Release -- /m /nologo /v:minimal `
+            "/flp:errorsonly;logfile=$env:GITHUB_WORKSPACE\errors.txt" `
+            "/flp1:warningsonly;logfile=$env:GITHUB_WORKSPACE\warnings.txt"
       - name: What failed
         if: always()
         shell: bash
@@ -185,3 +186,7 @@ jobs:
             warnings.txt
             stage/
           if-no-files-found: warn
+      - name: Build result
+        if: steps.build.outcome != 'success'
+        shell: bash
+        run: '{ echo "::error::The Windows build failed (see What failed and the errors.txt artifact)"; exit 1; }'
