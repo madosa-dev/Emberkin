@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Builds Emberkin's runtime for Linux x86_64 (runs in GitHub Actions on Ubuntu 24.04).
+
+Everything the launcher needs beyond the release's server, proxy and addon, so a player installs nothing:
+
+  python/    CPython from python-build-standalone (sha256 checked) with pymysql and anthropic
+  mariadb/   MariaDB's generic Linux build (sha256 from mariadb.org), cut down to the server, the client,
+             dump, install-db and their share files; lib/ holds the libraries the host must not be relied on for
+  umu/       umu-launcher's zipapp (it fetches the Steam runtime and Proton itself on the first game start)
+  NOTICE     where each part comes from and its license
+
+Out: runtime-linux-x64.tar.gz (reproducible: sorted, no times, no owners) and runtime-linux-x64.json.
+
+  python3 tools/build_runtime.py --out dist
+"""
+
+import argparse
+import gzip
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+
+PYTHON_SERIES = "3.13"
+MARIADB_SERIES = "11.8"
+UA = {"User-Agent": "Emberkin-build"}
+GLIBC = re.compile(r"^(ld-linux.*|libc|libm|libpthread|librt|libdl|libresolv|libnss_.*|libnsl|libutil|libanl|linux-vdso)\.so")
+
+
+def get(url, token=None):
+    headers = dict(UA)
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120) as r:
+        return r.read()
+
+
+def download(url, dest, sha256=None):
+    print(f"  {url}", flush=True)
+    subprocess.run(["curl", "-fL", "--retry", "3", "-s", "-o", dest, url], check=True)
+    if sha256:
+        h = hashlib.sha256(open(dest, "rb").read()).hexdigest()
+        if h != sha256:
+            raise SystemExit(f"{os.path.basename(dest)}: sha256 {h} != {sha256}")
+
+
+def github_release(repo):
+    return json.loads(get(f"https://api.github.com/repos/{repo}/releases/latest", os.environ.get("GITHUB_TOKEN")))
+
+
+# --- the parts -----------------------------------------------------------------------------------
+
+def build_python(root, tmp):
+    rel = github_release("astral-sh/python-build-standalone")
+    pattern = re.compile(rf"^cpython-{re.escape(PYTHON_SERIES)}\.\d+\+\d+-x86_64-unknown-linux-gnu-install_only\.tar\.gz$")
+    asset = next(a for a in rel["assets"] if pattern.match(a["name"]))
+    sums = next(a for a in rel["assets"] if a["name"] == "SHA256SUMS")
+    sha = next(l.split()[0] for l in get(sums["browser_download_url"]).decode().splitlines() if l.endswith(asset["name"]))
+    archive = os.path.join(tmp, asset["name"])
+    download(asset["browser_download_url"], archive, sha)
+    with tarfile.open(archive) as t:
+        t.extractall(root, filter="data")          # -> root/python
+    py = os.path.join(root, "python", "bin", "python3")
+    subprocess.run([py, "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check", "--quiet",
+                    "pymysql", "anthropic"], check=True)
+    lib = os.path.join(root, "python", "lib", f"python{PYTHON_SERIES}")
+    for junk in ("test", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3"):
+        shutil.rmtree(os.path.join(lib, junk), ignore_errors=True)
+    for dirpath, dirnames, _ in os.walk(os.path.join(root, "python")):
+        for d in list(dirnames):
+            if d == "__pycache__":
+                shutil.rmtree(os.path.join(dirpath, d))
+                dirnames.remove(d)
+    version = asset["name"].split("-")[1]
+    return {"python": version}
+
+
+def build_mariadb(root, tmp):
+    info = json.loads(get(f"https://downloads.mariadb.org/rest-api/mariadb/{MARIADB_SERIES}/"))
+    version = sorted(info["releases"], key=lambda s: [int(x) for x in s.split(".")])[-1]
+    name = f"mariadb-{version}-linux-systemd-x86_64.tar.gz"
+    f = next(x for x in info["releases"][version]["files"] if x["file_name"] == name)
+    archive = os.path.join(tmp, name)
+    download(f["file_download_url"].replace("http://", "https://"), archive, f["checksum"]["sha256sum"])
+    src = os.path.join(tmp, "mariadb-src")
+    with tarfile.open(archive) as t:
+        t.extractall(src, filter="data")
+    top = os.path.join(src, os.listdir(src)[0])
+    dst = os.path.join(root, "mariadb")
+    os.makedirs(os.path.join(dst, "bin"))
+    keep = ["mariadbd", "mariadb", "mariadb-dump", "mariadb-admin", "my_print_defaults", "resolveip"]
+    for b in keep:
+        for cand in (os.path.join(top, "bin", b), os.path.join(top, "sbin", b)):
+            if os.path.exists(cand):
+                shutil.copy2(os.path.realpath(cand), os.path.join(dst, "bin", b))
+                break
+    for cand in (os.path.join(top, "scripts", "mariadb-install-db"), os.path.join(top, "bin", "mariadb-install-db")):
+        if os.path.exists(cand):
+            shutil.copy2(os.path.realpath(cand), os.path.join(dst, "bin", "mariadb-install-db"))
+            break
+    # share: the bootstrap SQL, the English messages, the character sets
+    share_src = os.path.join(top, "share")
+    share_dst = os.path.join(dst, "share")
+    os.makedirs(share_dst)
+    for entry in os.listdir(share_src):
+        path = os.path.join(share_src, entry)
+        if entry.endswith(".sql") or entry in ("english", "charsets"):
+            (shutil.copytree if os.path.isdir(path) else shutil.copy2)(path, os.path.join(share_dst, entry))
+    if os.path.isdir(os.path.join(top, "lib")):
+        shutil.copytree(os.path.join(top, "lib"), os.path.join(dst, "lib"),
+                        ignore=shutil.ignore_patterns("*.a", "pkgconfig", "*.la", "debug"))
+    # libraries mariadbd takes from the host that are not everywhere: into mariadb/lib
+    os.makedirs(os.path.join(dst, "lib"), exist_ok=True)
+    have = set(os.listdir(os.path.join(dst, "lib")))
+    for b in ("mariadbd", "mariadb", "mariadb-dump"):
+        out = subprocess.run(["ldd", os.path.join(dst, "bin", b)], capture_output=True, text=True).stdout
+        for line in out.splitlines():
+            m = re.match(r"\s*(\S+) => (/\S+)", line)
+            if m and not GLIBC.match(os.path.basename(m.group(1))) and os.path.basename(m.group(1)) not in have:
+                shutil.copy2(os.path.realpath(m.group(2)), os.path.join(dst, "lib", os.path.basename(m.group(1))))
+                have.add(os.path.basename(m.group(1)))
+    for b in os.listdir(os.path.join(dst, "bin")):
+        subprocess.run(["strip", "--strip-unneeded", os.path.join(dst, "bin", b)], capture_output=True)
+    return {"mariadb": version}
+
+
+def build_umu(root, tmp):
+    rel = github_release("Open-Wine-Components/umu-launcher")
+    asset = next(a for a in rel["assets"] if a["name"].endswith("-zipapp.tar"))
+    archive = os.path.join(tmp, asset["name"])
+    download(asset["browser_download_url"], archive)
+    with tarfile.open(archive) as t:
+        t.extractall(os.path.join(tmp, "umu"), filter="data")
+    zipapp = next(os.path.join(d, f) for d, _, files in os.walk(os.path.join(tmp, "umu")) for f in files if f == "umu-run")
+    os.makedirs(os.path.join(root, "umu"))
+    shutil.copy2(zipapp, os.path.join(root, "umu", "umu-run"))
+    os.chmod(os.path.join(root, "umu", "umu-run"), 0o755)
+    return {"umu": rel["tag_name"]}
+
+
+NOTICE = """Emberkin runtime – what is in here
+
+python/   CPython {python} (python-build-standalone, https://github.com/astral-sh/python-build-standalone):
+          PSF License and the licenses of its bundled libraries (python/share/... and the project page);
+          with pymysql (MIT) and anthropic (MIT) and their dependencies (see their dist-info folders)
+mariadb/  MariaDB Server {mariadb} (https://mariadb.org): GPL-2.0
+umu/      umu-launcher {umu} (https://github.com/Open-Wine-Components/umu-launcher): GPL-3.0
+"""
+
+
+# --- packing -------------------------------------------------------------------------------------
+
+def pack(root, path):
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w", format=tarfile.PAX_FORMAT) as tar:
+        entries = []
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames.sort()
+            for n in dirnames + sorted(filenames):
+                entries.append(os.path.join(dirpath, n))
+        for full in sorted(entries, key=lambda p: os.path.relpath(p, root)):
+            info = tar.gettarinfo(full, arcname=os.path.relpath(full, root))
+            info.mtime, info.uid, info.gid, info.uname, info.gname = 0, 0, 0, "", ""
+            if info.isfile():
+                with open(full, "rb") as f:
+                    tar.addfile(info, f)
+            else:
+                tar.addfile(info)
+    with open(path, "wb") as out, gzip.GzipFile(fileobj=out, mode="wb", mtime=0, compresslevel=6, filename="") as gz:
+        gz.write(raw.getvalue())
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--out", default="dist")
+    args = ap.parse_args()
+    os.makedirs(args.out, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="emberkin-runtime-") as tmp:
+        root = os.path.join(tmp, "runtime")
+        os.makedirs(root)
+        versions = {}
+        for name, build in (("Python", build_python), ("MariaDB", build_mariadb), ("umu", build_umu)):
+            print(f"{name} …", flush=True)
+            versions.update(build(root, tmp))
+        with open(os.path.join(root, "NOTICE"), "w") as f:
+            f.write(NOTICE.format(**versions))
+        path = os.path.join(args.out, "runtime-linux-x64.tar.gz")
+        pack(root, path)
+    sha = hashlib.sha256(open(path, "rb").read()).hexdigest()
+    meta = {"file": os.path.basename(path), "sha256": sha, "size": os.path.getsize(path), "platform": "linux-x64",
+            "versions": versions}
+    with open(os.path.join(args.out, "runtime-linux-x64.json"), "w") as f:
+        json.dump(meta, f, indent=2)
+    print(json.dumps(meta, indent=2))
+
+
+if __name__ == "__main__":
+    main()

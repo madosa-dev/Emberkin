@@ -1,0 +1,129 @@
+# Builds what goes into an Emberkin release, on Ubuntu 24.04 (glibc 2.39: runs on most Linux systems of
+# the last years). Started by hand ("Run workflow"); the results are artifacts of the run, which the release
+# script (EternityCore contrib/release/build_release.py --from-ci <run>) takes into the release.
+#
+#   runtime   Python with pymysql + anthropic, MariaDB, umu-launcher (needs nothing private)
+#   server    mangosd, realmd, extractors from madosa-dev/EternityCore, against MariaDB Connector/C
+#   proxy     HermesProxy from madosa-dev/EternalProxy (self-contained single file)
+#
+# server and proxy read the private code repositories with the secret EMBERKIN_SOURCE_TOKEN (a fine-grained
+# token with read access to their contents).
+name: Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      parts:
+        description: "runtime, server, proxy or all"
+        default: "all"
+      server_ref:
+        description: "EternityCore branch or commit"
+        default: "main"
+      proxy_ref:
+        description: "EternalProxy branch or commit"
+        default: "xian55-eternity"
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    if: inputs.parts == 'all' || contains(inputs.parts, 'runtime')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the runtime
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/build_runtime.py --out dist
+      - name: Try it (Python modules, a MariaDB of its own, pymysql against it)
+        run: |
+          set -euo pipefail
+          mkdir -p try && tar -xzf dist/runtime-linux-x64.tar.gz -C try
+          R="$PWD/try"
+          "$R/python/bin/python3" -c "import pymysql, anthropic; print('pymysql', pymysql.__version__, 'anthropic', anthropic.__version__)"
+          export LD_LIBRARY_PATH="$R/mariadb/lib"
+          "$R/mariadb/bin/mariadbd" --version
+          mkdir -p db/data db/run
+          printf '[mysqld]\ndatadir=%s\nsocket=%s\nport=3399\nbind-address=127.0.0.1\nskip-log-bin\n' "$PWD/db/data" "$PWD/db/run/m.sock" > db/my.cnf
+          "$R/mariadb/bin/mariadb-install-db" --defaults-file="$PWD/db/my.cnf" --basedir="$R/mariadb" --auth-root-authentication-method=normal --skip-test-db > db/install.log 2>&1 || { cat db/install.log; exit 1; }
+          "$R/mariadb/bin/mariadbd" --defaults-file="$PWD/db/my.cnf" --basedir="$R/mariadb" > db/server.log 2>&1 &
+          for i in $(seq 1 60); do [ -S db/run/m.sock ] && break; sleep 1; done
+          "$R/python/bin/python3" - <<'EOF'
+          import pymysql
+          c = pymysql.connect(unix_socket="db/run/m.sock", user="root", password="")
+          with c.cursor() as cur:
+              cur.execute("SELECT VERSION()")
+              print("connected:", cur.fetchone()[0])
+          EOF
+          "$R/mariadb/bin/mariadb-admin" --socket=db/run/m.sock -uroot shutdown
+          "$R/python/bin/python3" "$R/umu/umu-run" --help | head -5 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-linux-x64
+          path: dist/
+
+  server:
+    if: inputs.parts == 'all' || contains(inputs.parts, 'server')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Access to the code
+        env:
+          TOKEN: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
+        run: '[ -n "$TOKEN" ] || { echo "::error::The secret EMBERKIN_SOURCE_TOKEN is missing"; exit 1; }'
+      - uses: actions/checkout@v4
+        with:
+          repository: madosa-dev/EternityCore
+          ref: ${{ inputs.server_ref }}
+          token: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
+          path: EternityCore
+      - name: Build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends build-essential cmake libmariadb-dev libmariadb-dev-compat \
+            libssl-dev zlib1g-dev
+      - name: Build the server
+        run: |
+          set -euo pipefail
+          cmake -S EternityCore -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PWD/stage/server" \
+            -DBUILD_EXTRACTORS=ON -DBUILD_FOR_HOST_CPU=OFF -DDEBUG_SYMBOLS=OFF -DCONF_DIR:STRING=./etc
+          cmake --build build -j"$(nproc)"
+          cmake --install build
+      - name: Package
+        run: python3 EternityCore/contrib/release/build_release.py --component server --server-stage stage/server --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-linux-x64
+          path: dist/
+
+  proxy:
+    if: inputs.parts == 'all' || contains(inputs.parts, 'proxy')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Access to the code
+        env:
+          TOKEN: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
+        run: '[ -n "$TOKEN" ] || { echo "::error::The secret EMBERKIN_SOURCE_TOKEN is missing"; exit 1; }'
+      - uses: actions/checkout@v4
+        with:
+          repository: madosa-dev/EternityCore
+          ref: ${{ inputs.server_ref }}
+          token: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
+          path: EternityCore
+          sparse-checkout: contrib/release
+      - uses: actions/checkout@v4
+        with:
+          repository: madosa-dev/EternalProxy
+          ref: ${{ inputs.proxy_ref }}
+          token: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
+          path: EternalProxy
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+      - name: Build and package the proxy
+        run: python3 EternityCore/contrib/release/build_release.py --component proxy --proxy-repo EternalProxy --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proxy-linux-x64
+          path: dist/
