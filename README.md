@@ -36,9 +36,40 @@ Unter [Releases](../../releases) liegt je Version:
 Der Launcher lädt bei einem Update nur die Teile, die sich geändert haben, sichert vorher deine
 Charaktere und spielt Datenbank-Änderungen selbst ein.
 
+## Herkunft und Dank
+
+Emberkin steht auf den Schultern anderer Projekte – danke an alle, die daran gearbeitet haben.
+
+**Der Code, aus dem Emberkin gebaut ist**
+
+| Projekt | Was es beiträgt | Lizenz |
+|---|---|---|
+| [vMaNGOS](https://github.com/vmangos/core) | der Vanilla-Server (1.12), die Grundlage von allem | GPL-2.0 |
+| EternityCore von papercranedev-steve ([öffentlicher Stand](https://github.com/Garebearius/EternityCore)) | der Einzelspieler-Fork von vMaNGOS mit den KI-Begleitern (PartyBots), auf dem Emberkin aufbaut | GPL-2.0 |
+| PartyBot von papercranedev-steve | das Begleiter-Addon für den 1.14.2-Client | – |
+| [HermesProxy](https://github.com/WowLegacyCore/HermesProxy) | übersetzt zwischen dem modernen Client und dem alten Server | GPL-3.0 |
+| [HermesProxy von Xian55](https://github.com/Xian55/HermesProxy) und EternalProxy von papercranedev-steve | die Weiterentwicklung des Proxys, auf der Emberkins Proxy beruht | GPL-3.0 |
+
+Emberkins eigene Arbeit an diesen drei Teilen liegt in eigenen Repositories (Server, Addon, Proxy);
+jedes Release enthält ihren vollständigen Quellcode auf genau seinem Stand (`source-*.tar.gz`).
+
+**Werkzeuge, die Emberkin benutzt** (nicht enthalten, du installierst sie selbst)
+
+- [Arctium WoW Launcher](https://arctium.io) – verbindet den Client mit eigenen Servern
+- [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) mit
+  [Proton](https://github.com/ValveSoftware/Proton) bzw. [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom) –
+  starten den Windows-Client unter Linux
+- [MariaDB](https://mariadb.org) oder [MySQL](https://www.mysql.com) – die Datenbank
+- [Claude](https://www.anthropic.com/claude) von Anthropic – lässt die Begleiter auf Wunsch frei antworten
+  (eigener Zugang nötig)
+
+**Im Launcher enthalten**
+
+- [URW++ Core 35 Fonts](https://github.com/ArtifexSoftware/urw-base35-fonts): URW Bookman und P052
+  (AGPL-3.0 mit Font-Ausnahme)
+
 ## Lizenz
 
-Emberkin baut auf [vMaNGOS](https://github.com/vmangos/core) (GPL-2.0) und
-[HermesProxy](https://github.com/WowLegacyCore/HermesProxy) (GPL-3.0) auf; der Quellcode jedes Releases
-liegt dem Release bei. World of Warcraft ist eine Marke von Blizzard Entertainment. Emberkin steht in
+Server und Proxy stehen wie ihre Vorlagen unter GPL-2.0 bzw. GPL-3.0; der Quellcode jedes Releases liegt
+dem Release bei. World of Warcraft ist eine Marke von Blizzard Entertainment. Emberkin steht in
 keiner Verbindung zu Blizzard und enthält keine Spieldateien.
