@@ -134,19 +134,21 @@ Dann **Spielen**. Updates holst du später unter Einrichtung → Updates.
 
 ## Releases
 
-Unter [Releases](../../releases) liegt je Version:
+Unter [Releases](../../releases) liegt je Version eine Reihe von Dateien. Von Hand brauchst du keine davon:
+Der Befehl oben lädt den Installer, alles andere holen Installer und Launcher selbst.
 
-| Datei | Inhalt |
-|---|---|
-| `manifest.json` | Version, Prüfsummen, was jeder Teil braucht – das liest der Launcher |
-| `server-linux-x64.tar.gz` | Welt- und Login-Server, Extraktoren für die Kartendaten |
-| `proxy-linux-x64.tar.gz` | übersetzt zwischen dem 1.14.2-Client und dem 1.12-Server |
-| `addon.tar.gz` | das PartyBot-Addon für den Client |
-| `launcher.tar.gz` | der Launcher |
-| `sql.tar.gz`, `worlddb.sql.gz` | Datenbank-Änderungen und die Welt-Datenbank für eine Neuinstallation |
-| `source-*.tar.gz` | der Quellcode dieses Stands (GPL) |
-| `runtime-linux-x64.tar.gz` | die Laufzeit des Launchers: Python mit pymysql und anthropic, MariaDB, umu-launcher |
-| `emberkin-install.sh` | die Installation für einen neuen Linux-PC (siehe oben) |
+| Datei | Inhalt | Wer sie lädt |
+|---|---|---|
+| `emberkin-install.sh` | die Installation für einen neuen Linux-PC | du, einmal (siehe oben) |
+| `manifest.json` | Version und Prüfsummen aller Dateien | Installer und Launcher |
+| `launcher.tar.gz`, `runtime-linux-x64.tar.gz` | der Launcher und seine Laufzeit: Python mit pymysql und anthropic, MariaDB, umu-launcher | Installer, bei Updates der Launcher |
+| `server-linux-x64.tar.gz` | Welt- und Login-Server, Extraktoren für die Kartendaten | Launcher |
+| `proxy-linux-x64.tar.gz` | übersetzt zwischen dem 1.14.2-Client und dem 1.12-Server | Launcher |
+| `addon.tar.gz` | das PartyBot-Addon für den Client | Launcher |
+| `sql.tar.gz`, `worlddb.sql.gz` | Datenbank-Änderungen und die Welt-Datenbank für eine Neuinstallation | Launcher |
+| `source-….tar.gz` | der Quellcode dieses Stands (GPL): Server, Proxy und Addon | wer ihn lesen möchte |
+
+„Source code (zip/tar.gz)“ hängt GitHub an jedes Release selbst an. Es enthält nur diese Seite, nicht das Spiel.
 
 Der Launcher lädt bei einem Update nur die Teile, die sich geändert haben, sichert vorher deine
 Charaktere und spielt Datenbank-Änderungen selbst ein.
