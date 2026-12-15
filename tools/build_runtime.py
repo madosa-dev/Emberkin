@@ -73,11 +73,26 @@ def build_python(root, tmp):
     lib = os.path.join(root, "python", "lib", f"python{PYTHON_SERIES}")
     for junk in ("test", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3"):
         shutil.rmtree(os.path.join(lib, junk), ignore_errors=True)
-    for dirpath, dirnames, _ in os.walk(os.path.join(root, "python")):
+    site = os.path.join(lib, "site-packages")
+    for junk in os.listdir(site):          # pip installed what is needed; the launcher installs nothing
+        if junk == "pip" or junk.startswith("pip-"):
+            shutil.rmtree(os.path.join(site, junk))
+    pylib = os.path.join(root, "python", "lib")
+    for f in os.listdir(pylib):            # Tcl/Tk: no tkinter
+        if f.startswith(("libtcl", "libtk", "tcl", "tk", "itcl", "thread")):
+            path = os.path.join(pylib, f)
+            shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+    for f in os.listdir(os.path.join(lib, "lib-dynload")):
+        if f.startswith("_tkinter"):
+            os.remove(os.path.join(lib, "lib-dynload", f))
+    for dirpath, dirnames, filenames in os.walk(os.path.join(root, "python")):
         for d in list(dirnames):
             if d == "__pycache__":
                 shutil.rmtree(os.path.join(dirpath, d))
                 dirnames.remove(d)
+        for f in filenames:                # debug symbols: libpython alone 104 -> 21 MB
+            if ".so" in f and not os.path.islink(os.path.join(dirpath, f)):
+                subprocess.run(["strip", "--strip-unneeded", os.path.join(dirpath, f)], capture_output=True)
     version = asset["name"].split("-")[1]
     return {"python": version}
 
