@@ -113,19 +113,23 @@ def build_mariadb(root, tmp):
         path = os.path.join(share_src, entry)
         if entry.endswith(".sql") or entry in ("english", "charsets"):
             (shutil.copytree if os.path.isdir(path) else shutil.copy2)(path, os.path.join(share_dst, entry))
-    if os.path.isdir(os.path.join(top, "lib")):
-        shutil.copytree(os.path.join(top, "lib"), os.path.join(dst, "lib"),
-                        ignore=shutil.ignore_patterns("*.a", "pkgconfig", "*.la", "debug"))
-    # libraries mariadbd takes from the host that are not everywhere: into mariadb/lib
+    # only the libraries the programs load (ldd, with the tarball's own lib/ searched first), not its whole
+    # lib/ (the embedded server, Galera and the plugins are most of its size)
     os.makedirs(os.path.join(dst, "lib"), exist_ok=True)
-    have = set(os.listdir(os.path.join(dst, "lib")))
-    for b in ("mariadbd", "mariadb", "mariadb-dump"):
-        out = subprocess.run(["ldd", os.path.join(dst, "bin", b)], capture_output=True, text=True).stdout
+    env = dict(os.environ, LD_LIBRARY_PATH=os.path.join(top, "lib"))
+    have = set()
+    for b in ("mariadbd", "mariadb", "mariadb-dump", "mariadb-admin", "my_print_defaults", "resolveip"):
+        if not os.path.exists(os.path.join(dst, "bin", b)):
+            continue
+        out = subprocess.run(["ldd", os.path.join(dst, "bin", b)], capture_output=True, text=True, env=env).stdout
         for line in out.splitlines():
             m = re.match(r"\s*(\S+) => (/\S+)", line)
-            if m and not GLIBC.match(os.path.basename(m.group(1))) and os.path.basename(m.group(1)) not in have:
-                shutil.copy2(os.path.realpath(m.group(2)), os.path.join(dst, "lib", os.path.basename(m.group(1))))
-                have.add(os.path.basename(m.group(1)))
+            name = os.path.basename(m.group(1)) if m else ""
+            if m and not GLIBC.match(name) and name not in have:
+                shutil.copy2(os.path.realpath(m.group(2)), os.path.join(dst, "lib", name))
+                have.add(name)
+    for f in os.listdir(os.path.join(dst, "lib")):
+        subprocess.run(["strip", "--strip-unneeded", os.path.join(dst, "lib", f)], capture_output=True)
     for b in os.listdir(os.path.join(dst, "bin")):
         subprocess.run(["strip", "--strip-unneeded", os.path.join(dst, "bin", b)], capture_output=True)
     return {"mariadb": version}
