@@ -31,7 +31,7 @@ import tarfile
 import tempfile
 import urllib.request
 
-PYTHON_SERIES = "3.13"
+PYTHON_SERIES = "3.14"
 MARIADB_SERIES = "11.8"
 UA = {"User-Agent": "Emberkin-build"}
 GLIBC = re.compile(r"^(ld-linux.*|libc|libm|libpthread|librt|libdl|libresolv|libnss_.*|libnsl|libutil|libanl|linux-vdso)\.so")
@@ -107,7 +107,8 @@ def build_mariadb_windows(root, tmp):
     top = os.path.join(src, os.listdir(src)[0])
     dst = os.path.join(root, "mariadb")
     os.makedirs(os.path.join(dst, "bin"))
-    keep = ["mariadbd.exe", "mariadb.exe", "mariadb-dump.exe", "mariadb-admin.exe", "mariadb-install-db.exe",
+    # mysqld.exe: a 13 KB starter of server.dll, like mariadbd.exe; mariadb-install-db.exe runs it by that name
+    keep = ["mariadbd.exe", "mysqld.exe", "mariadb.exe", "mariadb-dump.exe", "mariadb-admin.exe", "mariadb-install-db.exe",
             "my_print_defaults.exe"]
     for b in keep:
         shutil.copy2(os.path.join(top, "bin", b), os.path.join(dst, "bin", b))

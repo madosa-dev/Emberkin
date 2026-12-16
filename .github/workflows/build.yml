@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       parts:
-        description: "runtime, server, proxy, windows (its three parts), or all"
+        description: "all, or a comma list of runtime, server, proxy, runtime-windows, server-windows, proxy-windows, windows (its three parts)"
         default: "all"
       server_ref:
         description: "EternityCore branch or commit"
@@ -34,7 +34,7 @@ permissions:
 
 jobs:
   runtime:
-    if: inputs.parts == 'all' || contains(inputs.parts, 'runtime')
+    if: inputs.parts == 'all' || contains(format(',{0},', inputs.parts), ',runtime,')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -70,7 +70,7 @@ jobs:
           path: dist/
 
   server:
-    if: inputs.parts == 'all' || contains(inputs.parts, 'server')
+    if: inputs.parts == 'all' || contains(format(',{0},', inputs.parts), ',server,')
     runs-on: ubuntu-24.04
     steps:
       - name: Access to the code
@@ -103,7 +103,7 @@ jobs:
           path: dist/
 
   proxy:
-    if: inputs.parts == 'all' || contains(inputs.parts, 'proxy')
+    if: inputs.parts == 'all' || contains(format(',{0},', inputs.parts), ',proxy,')
     runs-on: ubuntu-24.04
     steps:
       - name: Access to the code
@@ -135,7 +135,7 @@ jobs:
           path: dist/
 
   server-windows:
-    if: inputs.parts == 'all' || contains(inputs.parts, 'windows')
+    if: inputs.parts == 'all' || contains(format(',{0},', inputs.parts), ',windows,') || contains(format(',{0},', inputs.parts), ',server-windows,')
     runs-on: windows-2022
     steps:
       - name: Access to the code
@@ -246,7 +246,7 @@ jobs:
         run: '{ echo "::error::The Windows build failed (see What failed and the build-log artifact)"; exit 1; }'
 
   proxy-windows:
-    if: inputs.parts == 'all' || contains(inputs.parts, 'windows')
+    if: inputs.parts == 'all' || contains(format(',{0},', inputs.parts), ',windows,') || contains(format(',{0},', inputs.parts), ',proxy-windows,')
     runs-on: ubuntu-24.04
     steps:
       - name: Access to the code
@@ -278,7 +278,7 @@ jobs:
           path: dist/
 
   runtime-windows:
-    if: inputs.parts == 'all' || contains(inputs.parts, 'windows')
+    if: inputs.parts == 'all' || contains(format(',{0},', inputs.parts), ',windows,') || contains(format(',{0},', inputs.parts), ',runtime-windows,')
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
