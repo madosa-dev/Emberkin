@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Emberkin
+GenericName=Solo-WoW mit KI-Begleitern
+Comment=Server, Konten, Addons und Spielen
+Exec=AppRun
+Icon=emberkin
+Terminal=false
+Categories=Game;
+StartupWMClass=eternity-launcher

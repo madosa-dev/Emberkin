@@ -12,6 +12,10 @@
 #                     the Visual C++ runtime beside them (a fresh Windows has none)
 #   proxy-windows     HermesProxy.exe (self-contained single file, published from Linux)
 #
+# and the two ways to install that serve every release (they take the newest release's files, so they need one):
+#   setup-windows     Emberkin-Setup.exe (Inno Setup): downloads the launcher and its runtime, uninstaller included
+#   appimage          Emberkin-x86_64.AppImage: the newest release's launcher and Linux runtime inside
+#
 # server and proxy read the private code repositories with the secret EMBERKIN_SOURCE_TOKEN (a fine-grained
 # token with read access to their contents).
 name: Build
@@ -20,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       parts:
-        description: "all, or a comma list of runtime, server, proxy, runtime-windows, server-windows, proxy-windows, windows (its three parts)"
+        description: "all, or a comma list of runtime, server, proxy, runtime-windows, server-windows, proxy-windows, windows (its three parts), setup-windows, appimage"
         default: "all"
       server_ref:
         description: "EternityCore branch or commit"
@@ -307,4 +311,84 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: runtime-windows-x64
+          path: dist/
+
+  setup-windows:
+    if: inputs.parts == 'all' || contains(format(',{0},', inputs.parts), ',setup-windows,')
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Host }
+          (Get-Item $iscc).VersionInfo.ProductVersion
+          "ISCC=$iscc" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Build Emberkin-Setup.exe
+        shell: pwsh
+        run: |
+          & $env:ISCC /Qp "/DSetupVersion=$(Get-Date -Format yyyy.MM.dd)" "/O$PWD\dist" packaging\windows\emberkin-setup.iss
+          if ($LASTEXITCODE) { throw "ISCC: $LASTEXITCODE" }
+      - name: Try it (silent, from the newest release; then uninstall, keeping nothing)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dir = "$env:RUNNER_TEMP\Emberkin"
+          $p = Start-Process dist\Emberkin-Setup.exe -PassThru -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$dir`"", "/LOG=`"$PWD\setup.log`""
+          Get-Content setup.log | Select-String -Pattern "Release |Laufzeit|tar |installed|Beendet|Fehler|Error|Exception" | Out-Host
+          if ($p.ExitCode) { Get-Content setup.log -Tail 30 | Out-Host; throw "setup: exit $($p.ExitCode)" }
+          Get-Content "$dir\run\installed.json" | Out-Host
+          & "$dir\runtime\python\python.exe" -c "import pymysql, psutil, anthropic; print('runtime ok')"
+          if (-not (Test-Path "$dir\app\contrib\eternity-launcher\eternity_launcher.py")) { throw "launcher missing" }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Emberkin.lnk")) { throw "Start menu shortcut missing" }
+          Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+          for ($i = 0; $i -lt 60 -and (Test-Path "$dir\runtime"); $i++) { Start-Sleep 1 }
+          "left after uninstalling (the run folder with installed.json stays):"
+          Get-ChildItem $dir -Force -ErrorAction SilentlyContinue | ForEach-Object Name
+          if ((Test-Path "$dir\runtime") -or (Test-Path "$dir\app")) { throw "uninstall left the launcher or the runtime" }
+          if (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Emberkin.lnk") { throw "uninstall left the shortcut" }
+      - name: Describe
+        shell: python
+        run: |
+          import hashlib, json, os
+          path = os.path.join("dist", "Emberkin-Setup.exe")
+          data = open(path, "rb").read()
+          meta = {"file": "Emberkin-Setup.exe", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+          json.dump(meta, open(os.path.join("dist", "setup-windows.json"), "w"), indent=2)
+          print(meta)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup-windows
+          path: dist/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: setup-windows-log
+          path: setup.log
+          if-no-files-found: ignore
+
+  appimage:
+    if: inputs.parts == 'all' || contains(format(',{0},', inputs.parts), ',appimage,')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: squashfs-tools
+        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends squashfs-tools
+      - name: Build Emberkin-x86_64.AppImage
+        run: python3 tools/build_appimage.py --out dist
+      - name: Try it (a fresh home, without FUSE)
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home" && mkdir -p "$HOME"
+          EMBERKIN_NO_START=1 ./dist/Emberkin-x86_64.AppImage --appimage-extract-and-run
+          cat "$HOME/Games/Emberkin/run/installed.json"
+          test -x "$HOME/Games/Emberkin/emberkin"
+          "$HOME/Games/Emberkin/runtime/python/bin/python3" -c "import pymysql, anthropic; print('runtime ok')"
+          grep -q "^Exec=" "$HOME/.local/share/applications/emberkin.desktop"
+          # a second start only starts (nothing to set up)
+          EMBERKIN_NO_START=1 ./dist/Emberkin-x86_64.AppImage --appimage-extract-and-run
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage-linux-x64
           path: dist/

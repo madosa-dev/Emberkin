@@ -1,0 +1,53 @@
+#!/bin/sh
+# Emberkin as an AppImage (Emberkin-x86_64.AppImage).
+#
+# On its first start it sets Emberkin up in ~/Games/Emberkin: the launcher and its runtime are inside, together
+# with the installer script of the same release, which does the work without downloading anything. It also puts
+# "Emberkin" into the start menu. After that it only starts the launcher; updates come through the launcher, as
+# with every other installation, and the AppImage can be deleted.
+#
+#   EMBERKIN_HOME        where Emberkin lives (default: ~/Games/Emberkin)
+#   EMBERKIN_NO_START=1  set up, but do not start the launcher (tests)
+set -u
+
+HERE="$(dirname "$(readlink -f "$0")")"
+DEST="${EMBERKIN_HOME:-$HOME/Games/Emberkin}"
+LOG="${XDG_STATE_HOME:-$HOME/.local/state}/emberkin-appimage.log"
+
+# A message for someone who double-clicked (no terminal): a dialog where there is one, else a notification.
+tell() {   # tell info|error <text>
+  [ -t 2 ] && printf '%s\n' "$2" >&2
+  if [ "$1" = error ]; then
+    if command -v zenity >/dev/null; then zenity --error --title=Emberkin --width=460 --text="$2" 2>/dev/null; return; fi
+    if command -v kdialog >/dev/null; then kdialog --title Emberkin --error "$2" 2>/dev/null; return; fi
+    command -v notify-send >/dev/null && notify-send -u critical -a Emberkin Emberkin "$2" 2>/dev/null
+  else
+    command -v notify-send >/dev/null && notify-send -a Emberkin -i "$HERE/emberkin.png" Emberkin "$2" 2>/dev/null
+  fi
+  return 0
+}
+
+installed() {
+  [ -x "$DEST/emberkin" ] && [ -x "$DEST/runtime/python/bin/python3" ] \
+    && [ -f "$DEST/app/contrib/eternity-launcher/eternity_launcher.py" ]
+}
+
+if ! installed; then
+  tell info "Emberkin wird in $DEST eingerichtet …"
+  mkdir -p "$(dirname "$LOG")"
+  if ! EMBERKIN_RELEASE_DIR="$HERE/release" EMBERKIN_HOME="$DEST" EMBERKIN_NO_START=1 \
+       bash "$HERE/release/emberkin-install.sh" >"$LOG" 2>&1; then
+    # the installer's own reason (its line with ✗), without the colours
+    why="$(sed 's/\x1b\[[0-9;]*m//g' "$LOG" | sed -n 's/^✗ //p' | tail -1)"
+    tell error "Emberkin ließ sich nicht einrichten.${why:+
+
+$why}
+
+Einzelheiten: $LOG"
+    exit 1
+  fi
+fi
+
+[ "${EMBERKIN_NO_START:-}" = 1 ] && exit 0
+cd "$DEST" || exit 1
+exec "$DEST/emberkin" "$@"
