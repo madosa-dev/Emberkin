@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds Emberkin's runtime for Linux x86_64 (runs in GitHub Actions on Ubuntu 24.04).
+"""Builds Emberkin's runtime for Linux x86_64 (on Ubuntu 24.04) or Windows x64 (on Windows), in GitHub Actions.
 
 Everything the launcher needs beyond the release's server, proxy and addon, so a player installs nothing:
 
@@ -9,9 +9,12 @@ Everything the launcher needs beyond the release's server, proxy and addon, so a
   umu/       umu-launcher's zipapp (it fetches the Steam runtime and Proton itself on the first game start)
   NOTICE     where each part comes from and its license
 
-Out: runtime-linux-x64.tar.gz (reproducible: sorted, no times, no owners) and runtime-linux-x64.json.
+Windows (--platform windows-x64): python/ (python.exe, pythonw.exe) with psutil too, mariadb/ from MariaDB's
+winx64 zip (bin/ with the programs and their DLLs, share/), no umu (the game runs as it is).
 
-  python3 tools/build_runtime.py --out dist
+Out: runtime-<platform>.tar.gz (reproducible: sorted, no times, no owners) and runtime-<platform>.json.
+
+  python3 tools/build_runtime.py --out dist [--platform windows-x64]
 """
 
 import argparse
@@ -56,6 +59,69 @@ def github_release(repo):
 
 
 # --- the parts -----------------------------------------------------------------------------------
+
+def build_python_windows(root, tmp):
+    rel = github_release("astral-sh/python-build-standalone")
+    pattern = re.compile(rf"^cpython-{re.escape(PYTHON_SERIES)}\.\d+\+\d+-x86_64-pc-windows-msvc-install_only\.tar\.gz$")
+    asset = next(a for a in rel["assets"] if pattern.match(a["name"]))
+    sums = next(a for a in rel["assets"] if a["name"] == "SHA256SUMS")
+    sha = next(l.split()[0] for l in get(sums["browser_download_url"]).decode().splitlines() if l.endswith(asset["name"]))
+    archive = os.path.join(tmp, asset["name"])
+    download(asset["browser_download_url"], archive, sha)
+    with tarfile.open(archive) as t:
+        t.extractall(root, filter="data")          # -> root/python (python.exe, Lib/, DLLs/)
+    py = os.path.join(root, "python", "python.exe")
+    subprocess.run([py, "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check", "--quiet",
+                    "pymysql", "anthropic", "psutil"], check=True)
+    lib = os.path.join(root, "python", "Lib")
+    for junk in ("test", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3"):
+        shutil.rmtree(os.path.join(lib, junk), ignore_errors=True)
+    site = os.path.join(lib, "site-packages")
+    for junk in os.listdir(site):
+        if junk == "pip" or junk.startswith("pip-"):
+            shutil.rmtree(os.path.join(site, junk))
+    shutil.rmtree(os.path.join(root, "python", "tcl"), ignore_errors=True)
+    dlls = os.path.join(root, "python", "DLLs")
+    for f in os.listdir(dlls):
+        if f.startswith(("_tkinter", "tcl", "tk")):
+            os.remove(os.path.join(dlls, f))
+    for dirpath, dirnames, _ in os.walk(os.path.join(root, "python")):
+        for d in list(dirnames):
+            if d == "__pycache__":
+                shutil.rmtree(os.path.join(dirpath, d))
+                dirnames.remove(d)
+    return {"python": asset["name"].split("-")[1]}
+
+
+def build_mariadb_windows(root, tmp):
+    info = json.loads(get(f"https://downloads.mariadb.org/rest-api/mariadb/{MARIADB_SERIES}/"))
+    version = sorted(info["releases"], key=lambda s: [int(x) for x in s.split(".")])[-1]
+    name = f"mariadb-{version}-winx64.zip"
+    f = next(x for x in info["releases"][version]["files"] if x["file_name"] == name)
+    archive = os.path.join(tmp, name)
+    download(f["file_download_url"].replace("http://", "https://"), archive, f["checksum"]["sha256sum"])
+    import zipfile
+    src = os.path.join(tmp, "mariadb-src")
+    with zipfile.ZipFile(archive) as z:
+        z.extractall(src)
+    top = os.path.join(src, os.listdir(src)[0])
+    dst = os.path.join(root, "mariadb")
+    os.makedirs(os.path.join(dst, "bin"))
+    keep = ["mariadbd.exe", "mariadb.exe", "mariadb-dump.exe", "mariadb-admin.exe", "mariadb-install-db.exe",
+            "my_print_defaults.exe"]
+    for b in keep:
+        shutil.copy2(os.path.join(top, "bin", b), os.path.join(dst, "bin", b))
+    for d in os.listdir(os.path.join(top, "bin")):       # the DLLs they load (server.dll, the Visual C++ runtime, …)
+        if d.lower().endswith(".dll"):
+            shutil.copy2(os.path.join(top, "bin", d), os.path.join(dst, "bin", d))
+    share_src, share_dst = os.path.join(top, "share"), os.path.join(dst, "share")
+    os.makedirs(share_dst)
+    for entry in os.listdir(share_src):
+        path = os.path.join(share_src, entry)
+        if entry.endswith(".sql") or entry in ("english", "charsets"):
+            (shutil.copytree if os.path.isdir(path) else shutil.copy2)(path, os.path.join(share_dst, entry))
+    return {"mariadb": version}
+
 
 def build_python(root, tmp):
     rel = github_release("astral-sh/python-build-standalone")
@@ -164,6 +230,15 @@ def build_umu(root, tmp):
     return {"umu": rel["tag_name"]}
 
 
+NOTICE_WINDOWS = """Emberkin runtime (Windows) – what is in here
+
+python/   CPython {python} (python-build-standalone, https://github.com/astral-sh/python-build-standalone):
+          PSF License and the licenses of its bundled libraries (see the project page);
+          with pymysql (MIT), anthropic (MIT) and psutil (BSD-3-Clause) and their dependencies (their dist-info folders)
+mariadb/  MariaDB Server {mariadb} (https://mariadb.org, source https://github.com/MariaDB/server): GPL-2.0;
+          with the Microsoft Visual C++ runtime DLLs MariaDB ships
+"""
+
 NOTICE = """Emberkin runtime – what is in here
 
 python/   CPython {python} (python-build-standalone, https://github.com/astral-sh/python-build-standalone):
@@ -185,7 +260,7 @@ def pack(root, path):
             for n in dirnames + sorted(filenames):
                 entries.append(os.path.join(dirpath, n))
         for full in sorted(entries, key=lambda p: os.path.relpath(p, root)):
-            info = tar.gettarinfo(full, arcname=os.path.relpath(full, root))
+            info = tar.gettarinfo(full, arcname=os.path.relpath(full, root).replace(os.sep, "/"))
             info.mtime, info.uid, info.gid, info.uname, info.gname = 0, 0, 0, "", ""
             if info.isfile():
                 with open(full, "rb") as f:
@@ -199,23 +274,27 @@ def pack(root, path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default="dist")
+    ap.add_argument("--platform", choices=["linux-x64", "windows-x64"], default="linux-x64")
     args = ap.parse_args()
+    windows = args.platform == "windows-x64"
     os.makedirs(args.out, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="emberkin-runtime-") as tmp:
         root = os.path.join(tmp, "runtime")
         os.makedirs(root)
         versions = {}
-        for name, build in (("Python", build_python), ("MariaDB", build_mariadb), ("umu", build_umu)):
+        parts = ((("Python", build_python_windows), ("MariaDB", build_mariadb_windows)) if windows else
+                 (("Python", build_python), ("MariaDB", build_mariadb), ("umu", build_umu)))
+        for name, build in parts:
             print(f"{name} …", flush=True)
             versions.update(build(root, tmp))
-        with open(os.path.join(root, "NOTICE"), "w") as f:
-            f.write(NOTICE.format(**versions))
-        path = os.path.join(args.out, "runtime-linux-x64.tar.gz")
+        with open(os.path.join(root, "NOTICE"), "w", encoding="utf-8") as f:
+            f.write((NOTICE_WINDOWS if windows else NOTICE).format(**versions))
+        path = os.path.join(args.out, f"runtime-{args.platform}.tar.gz")
         pack(root, path)
     sha = hashlib.sha256(open(path, "rb").read()).hexdigest()
-    meta = {"file": os.path.basename(path), "sha256": sha, "size": os.path.getsize(path), "platform": "linux-x64",
+    meta = {"file": os.path.basename(path), "sha256": sha, "size": os.path.getsize(path), "platform": args.platform,
             "versions": versions}
-    with open(os.path.join(args.out, "runtime-linux-x64.json"), "w") as f:
+    with open(os.path.join(args.out, f"runtime-{args.platform}.json"), "w") as f:
         json.dump(meta, f, indent=2)
     print(json.dumps(meta, indent=2))
 

@@ -6,6 +6,12 @@
 #   server    mangosd, realmd, extractors from madosa-dev/EternityCore, against MariaDB Connector/C
 #   proxy     HermesProxy from madosa-dev/EternalProxy (self-contained single file)
 #
+# and for Windows (parts=windows, also in all):
+#   runtime-windows   Python with pymysql + anthropic + psutil, MariaDB (winx64)
+#   server-windows    mangosd.exe, realmd.exe, extractors with Visual Studio 2022, against MariaDB's client, with
+#                     the Visual C++ runtime beside them (a fresh Windows has none)
+#   proxy-windows     HermesProxy.exe (self-contained single file, published from Linux)
+#
 # server and proxy read the private code repositories with the secret EMBERKIN_SOURCE_TOKEN (a fine-grained
 # token with read access to their contents).
 name: Build
@@ -14,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       parts:
-        description: "runtime, server, proxy, all, or windows (probe build of the server with Visual Studio, not in all)"
+        description: "runtime, server, proxy, windows (its three parts), or all"
         default: "all"
       server_ref:
         description: "EternityCore branch or commit"
@@ -128,10 +134,8 @@ jobs:
           name: proxy-linux-x64
           path: dist/
 
-  # Probe build: the server with Visual Studio 2022, as vMaNGOS's own CI does it (dep/windows has the
-  # libraries). Collects every compiler error into errors.txt instead of stopping at the first.
-  windows:
-    if: contains(inputs.parts, 'windows')
+  server-windows:
+    if: inputs.parts == 'all' || contains(inputs.parts, 'windows')
     runs-on: windows-2022
     steps:
       - name: Access to the code
@@ -145,11 +149,29 @@ jobs:
           ref: ${{ inputs.server_ref }}
           token: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
           path: EternityCore
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: MariaDB's client (include/mysql, libmariadb), checked against mariadb.org's sha256
+        shell: python
+        run: |
+          import hashlib, json, os, urllib.request, zipfile
+          get = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Emberkin-build"}), timeout=120).read()
+          info = json.loads(get("https://downloads.mariadb.org/rest-api/mariadb/11.8/"))
+          version = sorted(info["releases"], key=lambda s: [int(x) for x in s.split(".")])[-1]
+          f = next(x for x in info["releases"][version]["files"] if x["file_name"] == f"mariadb-{version}-winx64.zip")
+          data = get(f["file_download_url"].replace("http://", "https://"))
+          assert hashlib.sha256(data).hexdigest() == f["checksum"]["sha256sum"], "sha256"
+          open("mariadb.zip", "wb").write(data)
+          zipfile.ZipFile("mariadb.zip").extractall("mariadb")
+          top = os.path.join(os.getcwd(), "mariadb", os.listdir("mariadb")[0]).replace("\\", "/")
+          open(os.environ["GITHUB_ENV"], "a").write(f"WIN_MYSQL_DIR={top}\n")
+          print(version, top)
       - name: Configure
         shell: bash
         run: |
           cmake -S EternityCore -B build -G "Visual Studio 17 2022" -A x64 \
-            -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/stage/server" \
+            -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/stage/server" -DWIN_MYSQL_DIR="$WIN_MYSQL_DIR" \
             -DBUILD_EXTRACTORS=ON -DUSE_SCRIPTS=ON -DENABLE_MAILSENDER=OFF -DBUILD_WARNINGS_AS_ERROR=OFF
       - name: Build
         id: build
@@ -165,28 +187,124 @@ jobs:
         run: |
           touch errors.txt warnings.txt
           echo "errors: $(grep -c ': error ' errors.txt || true), warnings: $(grep -c ': warning ' warnings.txt || true)"
-          echo "--- errors by file"
           grep ': error ' errors.txt | sed -E 's/\([0-9,]+\): error.*//; s#.*[\\/]EternityCore[\\/]##' | sort | uniq -c | sort -rn | head -60 || true
-          echo "--- errors by code"
-          grep -oE 'error (C|LNK)[0-9]+' errors.txt | sort | uniq -c | sort -rn | head -30 || true
-          {
-            echo "### Windows probe build"
-            echo "errors: $(grep -c ': error ' errors.txt || true), warnings: $(grep -c ': warning ' warnings.txt || true)"
-          } >> "$GITHUB_STEP_SUMMARY"
       - name: Install
         if: steps.build.outcome == 'success'
         shell: bash
         run: cmake --install build --config Release
+      - name: Visual C++ runtime beside the programs, symbols apart, every DLL accounted for
+        if: steps.build.outcome == 'success'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT" -Directory | Where-Object { $_.FullName -match '\\MSVC\\\d' } |
+                 Sort-Object FullName -Descending | Select-Object -First 1
+          "Visual C++ runtime: $($crt.FullName)"
+          $srv = "$env:GITHUB_WORKSPACE\stage\server"
+          foreach ($dir in $srv, "$srv\Extractors") {
+            foreach ($d in "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll") { Copy-Item "$($crt.FullName)\$d" $dir -Force }
+          }
+          New-Item -ItemType Directory -Force "$env:GITHUB_WORKSPACE\symbols" | Out-Null
+          Get-ChildItem $srv -Recurse -Filter *.pdb | Move-Item -Destination "$env:GITHUB_WORKSPACE\symbols" -Force
+          # every DLL a program or library loads is either Windows' own or lies beside it
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          $system = "kernel32|advapi32|user32|gdi32|ws2_32|mswsock|ole32|oleaut32|winmm|dbghelp|crypt32|secur32|shell32|bcrypt|ncrypt|shlwapi|iphlpapi|psapi|version|rpcrt4|ntdll|userenv|dnsapi|wldap32|normaliz|comdlg32"
+          $missing = @()
+          foreach ($f in Get-ChildItem $srv -Recurse -Include *.exe, *.dll) {
+            $deps = & $dumpbin.FullName /nologo /dependents $f.FullName | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
+            foreach ($d in $deps) {
+              if ($d -match '^(api-ms-win|ext-ms-win)' -or $d -match "^($system)\.dll$") { continue }
+              if (-not (Test-Path (Join-Path $f.DirectoryName $d))) { $missing += "$($f.Name) -> $d" }
+            }
+            "{0,-28} {1}" -f $f.Name, ($deps -join " ")
+          }
+          if ($missing) { $missing; throw "DLLs missing beside the programs" }
+      - name: Package
+        if: steps.build.outcome == 'success'
+        run: python EternityCore/contrib/release/build_release.py --component server-windows --server-stage stage/server --out dist
+      - uses: actions/upload-artifact@v4
+        if: steps.build.outcome == 'success'
+        with:
+          name: server-windows-x64
+          path: dist/
+      - uses: actions/upload-artifact@v4
+        if: steps.build.outcome == 'success'
+        with:
+          name: server-windows-x64-symbols
+          path: symbols/
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: server-windows-probe
+          name: server-windows-x64-build-log
           path: |
             errors.txt
             warnings.txt
-            stage/
           if-no-files-found: warn
       - name: Build result
         if: steps.build.outcome != 'success'
         shell: bash
-        run: '{ echo "::error::The Windows build failed (see What failed and the errors.txt artifact)"; exit 1; }'
+        run: '{ echo "::error::The Windows build failed (see What failed and the build-log artifact)"; exit 1; }'
+
+  proxy-windows:
+    if: inputs.parts == 'all' || contains(inputs.parts, 'windows')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Access to the code
+        env:
+          TOKEN: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
+        run: '[ -n "$TOKEN" ] || { echo "::error::The secret EMBERKIN_SOURCE_TOKEN is missing"; exit 1; }'
+      - uses: actions/checkout@v4
+        with:
+          repository: madosa-dev/EternityCore
+          ref: ${{ inputs.server_ref }}
+          token: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
+          path: EternityCore
+          sparse-checkout: contrib/release
+      - uses: actions/checkout@v4
+        with:
+          repository: madosa-dev/EternalProxy
+          ref: ${{ inputs.proxy_ref }}
+          token: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
+          path: EternalProxy
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+      - name: Build and package the proxy for Windows
+        run: python3 EternityCore/contrib/release/build_release.py --component proxy-windows --proxy-repo EternalProxy --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proxy-windows-x64
+          path: dist/
+
+  runtime-windows:
+    if: inputs.parts == 'all' || contains(inputs.parts, 'windows')
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build the runtime
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python tools/build_runtime.py --out dist --platform windows-x64
+      - name: Try it (Python modules, a MariaDB of its own, pymysql against it)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force try | Out-Null
+          tar -xzf dist/runtime-windows-x64.tar.gz -C try
+          $R = "$PWD\try"
+          & "$R\python\python.exe" -c "import pymysql, anthropic, psutil; print('pymysql', pymysql.__version__, 'anthropic', anthropic.__version__, 'psutil', psutil.__version__)"
+          & "$R\mariadb\bin\mariadbd.exe" --version
+          & "$R\mariadb\bin\mariadb-install-db.exe" "--datadir=$PWD\db" --port=3399 --password=try-only | Out-Host
+          $p = Start-Process -FilePath "$R\mariadb\bin\mariadbd.exe" -ArgumentList "--defaults-file=$PWD\db\my.ini", "--console" -PassThru -NoNewWindow
+          for ($i = 0; $i -lt 60; $i++) { try { (New-Object Net.Sockets.TcpClient "127.0.0.1", 3399).Close(); break } catch { Start-Sleep 1 } }
+          & "$R\python\python.exe" -c "import pymysql; c = pymysql.connect(host='127.0.0.1', port=3399, user='root', password='try-only'); cur = c.cursor(); cur.execute('SELECT VERSION()'); print('connected:', cur.fetchone()[0])"
+          & "$R\mariadb\bin\mariadb-admin.exe" -h 127.0.0.1 -P 3399 -u root -ptry-only shutdown
+          $p.WaitForExit(30000) | Out-Null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-windows-x64
+          path: dist/
