@@ -31,6 +31,9 @@ AppSupportURL=https://github.com/madosa-dev/Emberkin/issues
 AppComments=Solo durch die alte Welt
 DefaultDirName={%USERPROFILE}\Games\Emberkin
 DisableProgramGroupPage=yes
+DisableWelcomePage=no
+; what Emberkin takes in the end: runtime, server, proxy, database, map data (the download itself is small)
+ExtraDiskSpaceRequired=3221225472
 DirExistsWarning=no
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -175,10 +178,22 @@ begin
   end;
 end;
 
+// The launcher's service, and its window (an Edge app window titled "Emberkin"), which would only say that the
+// service does not answer any more.
 procedure StopLauncher(const Pids: String);
 var
-  RC: Integer;
+  RC, I: Integer;
+  Wnd: HWND;
 begin
+  for I := 1 to 3 do
+  begin
+    Wnd := FindWindowByWindowName('Emberkin');
+    if Wnd = 0 then
+      Break;
+    Log('Schließt das Launcher-Fenster.');
+    PostMessage(Wnd, $0010, 0, 0);
+    Sleep(300);
+  end;
   if Pids = '' then
     Exit;
   Log('Beendet den Launcher:' + Pids);
@@ -363,13 +378,15 @@ begin
     Exit;
   end;
   StopLauncher(Pids);
-  DeleteEverything := SuppressibleMsgBox('Auch deine Charaktere löschen - mit Datenbank, Server und Kartendaten?' + #13#10#13#10 +
-    'Mit „Nein“ bleiben sie in ' + Dir + ', und eine spätere Installation macht dort weiter.',
-    mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
 end;
 
+// after Windows' own "Sind Sie sicher …?": everything, or only the launcher and its runtime
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  if CurUninstallStep = usUninstall then
+    DeleteEverything := SuppressibleMsgBox('Auch deine Charaktere löschen - mit Datenbank, Server und Kartendaten?' + #13#10#13#10 +
+      'Mit „Nein“ bleiben sie in ' + ExpandConstant('{app}') + ', und eine spätere Installation macht dort weiter.',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
   if (CurUninstallStep = usPostUninstall) and DeleteEverything then
     DelTree(ExpandConstant('{app}'), True, True, True);
 end;
