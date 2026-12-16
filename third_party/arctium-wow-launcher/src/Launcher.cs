@@ -213,9 +213,16 @@ static class Launcher
                     // Refresh the client data before patching.
                     memory.RefreshMemoryData((int)gameAppData.Length);
 
-                    // We need to cache this here since we are using our RSA modulus as auth seed.
-                    var modulusOffset = memory.Data.FindPattern(Patterns.Common.CryptoRsaModulus);
                     var legacyCertMode = clientVersion is (1, >= 14, <= 3, _) or (3, 4, <= 1, _) or (9, _, _, _) or (10, <= 1, < 5, _);
+
+                    // We need to cache this here since we are using our RSA modulus as auth seed.
+                    // Emberkin (2026-12-16): the legacy clients (1.14.2 among them) take it from the signature modulus,
+                    // as the launcher did before: that gives the static seed 179D3DC3235629D07113A9B3867F97A7 the
+                    // servers (HermesProxy's SeedHex) expect; the crypto modulus gives 5FD6800B..., and the world
+                    // server's auth session check failed (WOW51900319 right after the password).
+                    var modulusOffset = legacyCertMode
+                        ? memory.Data.FindPattern(Patterns.Common.SignatureModulus)
+                        : memory.Data.FindPattern(Patterns.Common.CryptoRsaModulus);
 
                     if (!commandLineResult.GetValueForOption(LaunchOptions.SkipConnectionPatching))
                     {

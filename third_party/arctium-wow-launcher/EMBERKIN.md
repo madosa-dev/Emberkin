@@ -13,6 +13,10 @@ state as uploaded to https://github.com/Worlgun/WoW-Launcher (commit d3bf9caed8c
 1. `src/Program.cs`: the notice "THIS LAUNCHER IS DISCONTINUED" that ended the program after five seconds is removed.
 2. `src/Arctium.WoW.Launcher.csproj`: `System.CommandLine` pinned to `2.0.0-beta4.22272.1` (the API this source is
    written for; `2.0.0-*` now resolves to a later, incompatible version).
+3. `src/Launcher.cs`: for the legacy certificate clients (1.14.2 among them) the static auth seed is taken from the
+   signature modulus again, as in the launcher's earlier versions. The last state took it from the crypto modulus,
+   which gives another seed than the 179D3DC3235629D07113A9B3867F97A7 its own comment names and servers expect:
+   logging in ended with WOW51900319 right after the password.
 
 The release workflow builds it (Native AOT, win-x64, job `arctium`) into `arctium-win-x64.tar.gz`: the program
 and this license. The Emberkin launcher puts it into the client folder on request (page "Einrichtung"), only
