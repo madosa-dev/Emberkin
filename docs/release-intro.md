@@ -7,13 +7,20 @@ Begleitern, die mitdenken: Sie kämpfen mit dir, übernehmen deine Quests, führ
 mit dir und warten am Lagerfeuer, wenn du offline bist. Was alles dazugehört, steht mit Bildern in der
 [README](https://github.com/madosa-dev/Emberkin#readme).
 
-**Neu installieren** – Linux (Terminal):
+**Neu installieren**
+
+- **Windows 10/11:** [Emberkin-Setup.exe](https://github.com/madosa-dev/Emberkin/releases/latest/download/Emberkin-Setup.exe) herunterladen und starten. Windows warnt
+  beim ersten Start, weil das Setup nicht signiert ist: „Weitere Informationen“ → „Trotzdem ausführen“.
+- **Linux:** [Emberkin-x86_64.AppImage](https://github.com/madosa-dev/Emberkin/releases/latest/download/Emberkin-x86_64.AppImage) herunterladen, ausführbar machen
+  (Eigenschaften → „Als Programm ausführen“) und starten.
+
+Oder per Befehl – Linux (Terminal):
 
 ```bash
 curl -fsSL https://github.com/madosa-dev/Emberkin/releases/latest/download/emberkin-install.sh | bash
 ```
 
-Windows 10/11 (PowerShell):
+Windows (PowerShell):
 
 ```powershell
 irm https://github.com/madosa-dev/Emberkin/releases/latest/download/emberkin-install.ps1 | iex

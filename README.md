@@ -113,15 +113,23 @@ erzeugen und Updates, die nur geänderte Teile laden und vorher deine Charaktere
 
 ## Installation (Linux)
 
+**[Emberkin-x86_64.AppImage](https://github.com/madosa-dev/Emberkin/releases/latest/download/Emberkin-x86_64.AppImage)** herunterladen, ausführbar machen
+(Dateimanager: Eigenschaften → „Als Programm ausführen“, oder `chmod +x Emberkin-x86_64.AppImage`) und
+starten. Beim ersten Start richtet es Emberkin in `~/Games/Emberkin` ein – Launcher und Laufzeit (eigenes
+Python, eigene MariaDB, umu-launcher) stecken darin – und legt „Emberkin“ ins Startmenü. Danach kannst du
+das AppImage löschen oder weiter zum Starten benutzen. Es braucht FUSE, das fast jedes System mitbringt;
+fehlt es, startet `./Emberkin-x86_64.AppImage --appimage-extract-and-run` es ohne.
+
+Oder im Terminal:
+
 ```bash
 curl -fsSL https://github.com/madosa-dev/Emberkin/releases/latest/download/emberkin-install.sh | bash
 ```
 
-Das Skript lädt den Launcher und seine Laufzeit (eigenes Python, eigene MariaDB, umu-launcher) aus dem
-neuesten Release, prüft die Prüfsummen und legt einen Eintrag „Emberkin“ im Startmenü an – ohne
-Systempakete, ohne sudo. Das Fenster nutzt GTK/WebKitGTK deines Systems, wo es sie gibt, sonst öffnet sich
-der Launcher im Browser. Installiert wird nach `~/Games/Emberkin` (anderer Ort: `EMBERKIN_HOME=/pfad`
-davor setzen).
+Das Skript lädt Launcher und Laufzeit aus dem neuesten Release, prüft die Prüfsummen und legt den
+Startmenü-Eintrag an. Beide Wege kommen ohne Systempakete und ohne sudo aus. Das Fenster nutzt GTK/WebKitGTK
+deines Systems, wo es sie gibt, sonst öffnet sich der Launcher im Browser. Anderer Ort als
+`~/Games/Emberkin`: `EMBERKIN_HOME=/pfad` davor setzen.
 
 Danach führt dich der Launcher auf der Seite **Einrichtung** durch den Rest:
 
@@ -134,26 +142,32 @@ Dann **Spielen**. Updates holst du später unter Einrichtung → Updates.
 
 ## Installation (Windows)
 
-In einer PowerShell (Startmenü → „PowerShell“, keine Administratorrechte nötig):
+**[Emberkin-Setup.exe](https://github.com/madosa-dev/Emberkin/releases/latest/download/Emberkin-Setup.exe)** herunterladen und starten. Das Setup lädt den Launcher
+und seine Laufzeit (eigenes Python, eigene MariaDB) aus dem neuesten Release, prüft die Prüfsummen und legt
+„Emberkin“ ins Startmenü und auf Wunsch auf den Desktop – ohne Administratorrechte, nach
+`%USERPROFILE%\Games\Emberkin` oder in einen Ordner deiner Wahl. Der Launcher öffnet sich als eigenes Fenster
+in Microsoft Edge (gehört zu Windows). Danach geht es wie unter Linux auf der Seite **Einrichtung** weiter.
+
+Das Setup ist nicht signiert, deshalb warnt Windows beim ersten Start („Der Computer wurde durch Windows
+geschützt“): **Weitere Informationen → Trotzdem ausführen**. Entfernen geht unter Einstellungen → Apps →
+Emberkin; deine Charaktere bleiben dabei erhalten, wenn du es nicht anders wählst.
+
+Oder in einer PowerShell (Startmenü → „PowerShell“):
 
 ```powershell
 irm https://github.com/madosa-dev/Emberkin/releases/latest/download/emberkin-install.ps1 | iex
 ```
 
-Das Skript lädt den Launcher und seine Laufzeit (eigenes Python, eigene MariaDB) aus dem neuesten Release,
-prüft die Prüfsummen und legt die Verknüpfung „Emberkin“ im Startmenü und auf dem Desktop an. Der Launcher
-öffnet sich als eigenes Fenster in Microsoft Edge (gehört zu Windows). Installiert wird nach
-`%USERPROFILE%\Games\Emberkin` (anderer Ort: vorher `$env:EMBERKIN_HOME = "D:\Spiele\Emberkin"` setzen).
-Danach geht es wie unter Linux auf der Seite **Einrichtung** weiter.
-
 ## Releases
 
-Unter [Releases](../../releases) liegt je Version eine Reihe von Dateien. Von Hand brauchst du keine davon:
-Der Befehl oben lädt den Installer, alles andere holen Installer und Launcher selbst.
+Unter [Releases](../../releases) liegt je Version eine Reihe von Dateien. Von Hand brauchst du nur eine:
+`Emberkin-Setup.exe` unter Windows, `Emberkin-x86_64.AppImage` unter Linux (oder den Befehl oben). Alles
+andere holen Setup, AppImage und Launcher selbst.
 
 | Datei | Inhalt | Wer sie lädt |
 |---|---|---|
-| `emberkin-install.sh`, `emberkin-install.ps1` | die Installation für einen neuen Linux- bzw. Windows-PC | du, einmal (siehe oben) |
+| `Emberkin-Setup.exe`, `Emberkin-x86_64.AppImage` | die Installation für einen neuen Windows- bzw. Linux-PC | du, einmal (siehe oben) |
+| `emberkin-install.ps1`, `emberkin-install.sh` | dasselbe als Skript, für die Befehle oben | der Befehl |
 | `manifest.json` | Version und Prüfsummen aller Dateien | Installer und Launcher |
 | `launcher.tar.gz` | der Launcher (für beide Systeme derselbe) | Installer, bei Updates der Launcher |
 | `runtime-linux-x64.tar.gz`, `runtime-windows-x64.tar.gz` | seine Laufzeit: Python mit pymysql und anthropic, MariaDB; unter Linux umu-launcher | Installer |
