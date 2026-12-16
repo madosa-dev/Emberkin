@@ -109,7 +109,7 @@ erzeugen und Updates, die nur geänderte Teile laden und vorher deine Charaktere
 ## Was du brauchst
 
 - einen PC mit **Windows 10/11** oder **Linux**
-- den **WoW-Client 1.14.2** und darin den **Arctium Launcher** – beides bringst du selbst mit
+- den **WoW-Client 1.14.2** – den bringst du selbst mit
 - die **Kartendaten** für den Server – der Launcher hilft dir, sie zu bekommen
 - wer möchte: einen **Claude-Schlüssel**, damit deine Begleiter frei mit dir reden
 
@@ -139,7 +139,7 @@ Danach führt dich der Launcher auf der Seite **Einrichtung** durch den Rest:
 
 1. **Herunterladen und einrichten** – Server, Proxy, Addon und eine eigene Datenbank (ein, zwei Minuten)
 2. **Kartendaten** – ein Paket laden oder aus deinem 1.12.1-Client erzeugen (etwa eine Stunde)
-3. **Client-Ordner** wählen – Server-Adresse und Addon trägt der Launcher selbst ein
+3. **Client-Ordner** wählen – Server-Adresse, Addon und den Arctium-Launcher richtet der Launcher selbst ein
 4. **Konto** anlegen (Seite „Konten“) und als Spielkonto wählen
 
 Dann **Spielen**. Updates holst du später unter Einrichtung → Updates.
@@ -178,6 +178,7 @@ andere holen Setup, AppImage und Launcher selbst.
 | `server-linux-x64.tar.gz`, `server-windows-x64.tar.gz` | Welt- und Login-Server, Extraktoren für die Kartendaten | Launcher |
 | `proxy-linux-x64.tar.gz`, `proxy-windows-x64.tar.gz` | übersetzt zwischen dem 1.14.2-Client und dem 1.12-Server | Launcher |
 | `addon.tar.gz` | das PartyBot-Addon für den Client | Launcher |
+| `arctium-win-x64.tar.gz` | der Arctium WoW Launcher, aus Arctiums MIT-Quellcode gebaut, mit Lizenz | Launcher, wenn er im Client-Ordner fehlt |
 | `sql.tar.gz`, `worlddb.sql.gz` | Datenbank-Änderungen und die Welt-Datenbank für eine Neuinstallation | Launcher |
 | `source-….tar.gz` | der Quellcode dieses Stands (GPL): Server, Proxy und Addon | wer ihn lesen möchte |
 
@@ -205,7 +206,9 @@ jedes Release enthält ihren vollständigen Quellcode auf genau seinem Stand (`s
 
 **Werkzeuge, die Emberkin benutzt** (nicht enthalten)
 
-- [Arctium WoW Launcher](https://arctium.io) – verbindet den Client mit eigenen Servern (liegt im Client-Ordner)
+- [Arctium WoW Launcher](https://arctium.io) – verbindet den Client mit eigenen Servern. Emberkin baut ihn aus Arctiums
+  letztem MIT-Quellcode (`third_party/arctium-wow-launcher`, Herkunft und Änderungen in `EMBERKIN.md`) und legt ihn
+  auf Wunsch in den Client-Ordner; Arctium selbst unterstützt diese Fassung nicht
 - [Proton](https://github.com/ValveSoftware/Proton) bzw. [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom) –
   startet den Windows-Client unter Linux; umu-launcher lädt es beim ersten Spielstart selbst
 - [Claude](https://www.anthropic.com/claude) von Anthropic – lässt die Begleiter auf Wunsch frei antworten
