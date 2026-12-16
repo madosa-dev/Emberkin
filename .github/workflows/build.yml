@@ -342,10 +342,11 @@ jobs:
           & "$dir\runtime\python\python.exe" -c "import pymysql, psutil, anthropic; print('runtime ok')"
           if (-not (Test-Path "$dir\app\contrib\eternity-launcher\eternity_launcher.py")) { throw "launcher missing" }
           if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Emberkin.lnk")) { throw "Start menu shortcut missing" }
-          Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+          Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=`"$PWD\uninstall.log`""
           for ($i = 0; $i -lt 60 -and (Test-Path "$dir\runtime"); $i++) { Start-Sleep 1 }
           "left after uninstalling (the run folder with installed.json stays):"
           Get-ChildItem $dir -Force -ErrorAction SilentlyContinue | ForEach-Object Name
+          Get-Content uninstall.log -ErrorAction SilentlyContinue | Select-Object -Last 15 | Out-Host
           if ((Test-Path "$dir\runtime") -or (Test-Path "$dir\app")) { throw "uninstall left the launcher or the runtime" }
           if (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Emberkin.lnk") { throw "uninstall left the shortcut" }
       - name: Describe
@@ -365,7 +366,9 @@ jobs:
         if: always()
         with:
           name: setup-windows-log
-          path: setup.log
+          path: |
+            setup.log
+            uninstall.log
           if-no-files-found: ignore
 
   appimage:
