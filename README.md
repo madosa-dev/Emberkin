@@ -11,6 +11,11 @@ Server, Datenbank, Updates und den Spielstart.
   <img src="docs/images/launcher-home.png" alt="Der Emberkin-Launcher: Bloodbane und Shadowshield warten am Lagerfeuer" width="100%">
 </p>
 
+**Herunterladen:** Windows 10/11 → **[Emberkin-Setup.exe](https://github.com/madosa-dev/Emberkin/releases/latest/download/Emberkin-Setup.exe)**, Linux →
+**[Emberkin-x86_64.AppImage](https://github.com/madosa-dev/Emberkin/releases/latest/download/Emberkin-x86_64.AppImage)**. Eine Datei, starten, den Rest erledigt der
+Launcher – Einzelheiten unter [Installation (Windows)](#installation-windows) und
+[Installation (Linux)](#installation-linux). Den WoW-Client 1.14.2 bringst du selbst mit.
+
 Dieses Repository enthält die **Releases** und den Launcher. Entwickelt wird in den Code-Repositories;
 jedes Release bringt den Quellcode genau seines Stands mit (siehe Lizenz).
 
@@ -168,9 +173,9 @@ andere holen Setup, AppImage und Launcher selbst.
 |---|---|---|
 | `Emberkin-Setup.exe`, `Emberkin-x86_64.AppImage` | die Installation für einen neuen Windows- bzw. Linux-PC | du, einmal (siehe oben) |
 | `emberkin-install.ps1`, `emberkin-install.sh` | dasselbe als Skript, für die Befehle oben | der Befehl |
-| `manifest.json` | Version und Prüfsummen aller Dateien | Installer und Launcher |
-| `launcher.tar.gz` | der Launcher (für beide Systeme derselbe) | Installer, bei Updates der Launcher |
-| `runtime-linux-x64.tar.gz`, `runtime-windows-x64.tar.gz` | seine Laufzeit: Python mit pymysql und anthropic, MariaDB; unter Linux umu-launcher | Installer |
+| `manifest.json` | Version und Prüfsummen aller Dateien | Setup, Skripte und Launcher |
+| `launcher.tar.gz` | der Launcher (für beide Systeme derselbe) | Setup und Skripte, bei Updates der Launcher |
+| `runtime-linux-x64.tar.gz`, `runtime-windows-x64.tar.gz` | seine Laufzeit: Python mit pymysql und anthropic, MariaDB; unter Linux umu-launcher | Setup und Skripte (im AppImage steckt sie schon), unter Linux bei Updates der Launcher |
 | `server-linux-x64.tar.gz`, `server-windows-x64.tar.gz` | Welt- und Login-Server, Extraktoren für die Kartendaten | Launcher |
 | `proxy-linux-x64.tar.gz`, `proxy-windows-x64.tar.gz` | übersetzt zwischen dem 1.14.2-Client und dem 1.12-Server | Launcher |
 | `addon.tar.gz` | das PartyBot-Addon für den Client | Launcher |
