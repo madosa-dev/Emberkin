@@ -179,12 +179,15 @@ begin
 end;
 
 // The launcher's service, and its window (an Edge app window titled "Emberkin"), which would only say that the
-// service does not answer any more.
+// service does not answer any more. The window goes only when this installation's launcher runs: the title says
+// nothing about which installation it belongs to (another one's window was closed in a test, 2026-12-16).
 procedure StopLauncher(const Pids: String);
 var
   RC, I: Integer;
   Wnd: HWND;
 begin
+  if Pids = '' then
+    Exit;
   for I := 1 to 3 do
   begin
     Wnd := FindWindowByWindowName('Emberkin');
@@ -194,8 +197,6 @@ begin
     PostMessage(Wnd, $0010, 0, 0);
     Sleep(300);
   end;
-  if Pids = '' then
-    Exit;
   Log('Beendet den Launcher:' + Pids);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T' + Pids, '', SW_HIDE, ewWaitUntilTerminated, RC);
   Sleep(1000);
