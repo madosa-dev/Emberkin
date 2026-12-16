@@ -137,7 +137,7 @@ end;
 procedure FindProcesses(const Dir: String; var LauncherPids, Others: String);
 var
   Locator, Service, List, Item: Variant;
-  I, Pid: Integer;
+  I, Count, Pid: Integer;
   Prefix, Path, Name: String;
 begin
   LauncherPids := '';
@@ -147,7 +147,8 @@ begin
     Locator := CreateOleObject('WbemScripting.SWbemLocator');
     Service := Locator.ConnectServer('.', 'root\CIMV2');
     List := Service.ExecQuery('SELECT ProcessId, Name, ExecutablePath FROM Win32_Process');
-    for I := 0 to List.Count - 1 do
+    Count := List.Count;
+    for I := 0 to Count - 1 do
     begin
       Item := List.ItemIndex(I);
       if VarIsNull(Item.ExecutablePath) then
