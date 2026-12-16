@@ -158,6 +158,9 @@ begin
         Continue;
       Name := Item.Name;
       Pid := Item.ProcessId;
+      // the uninstaller lives in Dir too (unins000.exe), and a setup program might have been put there
+      if (Pos('unins', Lowercase(Name)) = 1) or (Pos('setup', Lowercase(Name)) > 0) then
+        Continue;
       if (Lowercase(Name) = 'python.exe') or (Lowercase(Name) = 'pythonw.exe') then
         LauncherPids := LauncherPids + ' /PID ' + IntToStr(Pid)
       else if Pos(Name, Others) = 0 then
