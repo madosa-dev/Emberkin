@@ -1,0 +1,38 @@
+name: Fehler melden
+description: Etwas funktioniert nicht, wie es soll – im Spiel, im Launcher oder bei der Installation.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: was
+    attributes:
+      label: Was ist passiert?
+      description: Was hast du gemacht, was hast du erwartet, und was kam stattdessen?
+    validations:
+      required: true
+  - type: textarea
+    id: schritte
+    attributes:
+      label: So lässt es sich nachstellen
+      placeholder: |
+        1. …
+        2. …
+  - type: input
+    id: version
+    attributes:
+      label: Emberkin-Version
+      description: Steht im Launcher unten links, zum Beispiel 0.9.0.
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Linux
+        - Windows
+  - type: textarea
+    id: protokoll
+    attributes:
+      label: Protokoll oder Bildschirmfoto (falls zur Hand)
+      description: >-
+        Zum Beispiel aus dem Launcher: Seite „Server“ → Protokolle, oder das Startprotokoll auf der Seite „Client“.
+        Bitte vorher durchsehen – Konto-Namen oder Pfade mit deinem Namen kannst du ersetzen.
+      render: text
