@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       parts:
-        description: "all, or a comma list of runtime, server, proxy, runtime-windows, server-windows, proxy-windows, windows (its three parts), setup-windows, appimage"
+        description: "all, or a comma list of runtime, server, proxy, runtime-windows, server-windows, proxy-windows, windows (its three parts), setup-windows, appimage, arctium"
         default: "all"
       server_ref:
         description: "EternityCore branch or commit"
@@ -319,6 +319,36 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: runtime-windows-x64
+          path: dist/
+
+  # Emberkin's build of Arctium's last MIT launcher source (third_party/arctium-wow-launcher, EMBERKIN.md): the
+  # client needs it to connect to a server of its own; the launcher installs it into the client folder on request
+  arctium:
+    if: inputs.parts == 'all' || contains(format(',{0},', inputs.parts), ',arctium,')
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Build (Native AOT, win-x64)
+        shell: pwsh
+        run: |
+          dotnet publish third_party/arctium-wow-launcher/src/Arctium.WoW.Launcher.csproj -c Release -p:Platform=x64 -o out --nologo
+          if (-not (Test-Path "out/Arctium WoW Launcher.exe")) { Get-ChildItem out; throw "no program built" }
+          Get-Item "out/Arctium WoW Launcher.exe" | Select-Object Name, Length
+      - name: It starts (options page) and is not the discontinued one
+        shell: pwsh
+        run: |
+          $out = & "out/Arctium WoW Launcher.exe" --help 2>&1 | Out-String
+          $out
+          if ($out -notmatch "--staticseed" -or $out -notmatch "--version") { throw "unexpected --help" }
+          if ($out -match "DISCONTINUED") { throw "the discontinued build" }
+      - name: Package
+        run: python tools/package_arctium.py --exe "out/Arctium WoW Launcher.exe" --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arctium-win-x64
           path: dist/
 
   setup-windows:

@@ -1,0 +1,20 @@
+# Arctium WoW Launcher – Emberkin's build
+
+The 1.14.2 client needs this launcher to connect to a server of its own: it starts `WowClassic.exe` and replaces
+the certificate bundle, the keys and the login portal in the running client, so that it talks to the local server
+(developer mode only for local and private addresses, e.g. 127.0.0.1 and 192.168.x.x).
+
+**Source.** Arctium's open source launcher (MIT, Copyright (c) 2021-2023 Arctium, see `LICENSE`). Arctium took the
+project closed source on 2023-09-30 and later removed the repository `Arctium/WoW-Launcher`; its README (`README.md`
+here) says that the license of the already published sources is not affected. This folder is the last published
+state as uploaded to https://github.com/Worlgun/WoW-Launcher (commit d3bf9caed8c31e6b7c0a6b45daf0054f333dffdc,
+2024-10-09; archived by Software Heritage), unchanged except:
+
+1. `src/Program.cs`: the notice "THIS LAUNCHER IS DISCONTINUED" that ended the program after five seconds is removed.
+2. `src/Arctium.WoW.Launcher.csproj`: `System.CommandLine` pinned to `2.0.0-beta4.22272.1` (the API this source is
+   written for; `2.0.0-*` now resolves to a later, incompatible version).
+
+The release workflow builds it (Native AOT, win-x64, job `arctium`) into `arctium-win-x64.tar.gz`: the program
+and this license. The Emberkin launcher puts it into the client folder on request (page "Einrichtung"), only
+when none is there. This is not Arctium's product and Arctium does not support it; their current launcher is at
+https://arctium.io.
