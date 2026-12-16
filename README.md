@@ -105,8 +105,8 @@ erzeugen und Updates, die nur geänderte Teile laden und vorher deine Charaktere
 
 - einen eigenen **World-of-Warcraft-Client 1.14.2.42597** (nicht enthalten)
 - den **Arctium WoW Launcher** im Client-Ordner (verbindet den Client mit eigenen Servern)
-- **Linux** x86_64 (Windows folgt) – sonst nichts: Datenbank, Python und umu-launcher bringt Emberkin
-  selbst mit, Proton lädt umu beim ersten Spielstart
+- **Linux** x86_64 oder **Windows** 10/11 (64 Bit) – sonst nichts: Datenbank und Python bringt Emberkin
+  selbst mit (unter Linux auch umu-launcher; Proton lädt umu beim ersten Spielstart)
 - **Kartendaten** für den Server (nicht enthalten): entweder ein Paket von einer Adresse, die du
   bekommen hast, oder selbst erzeugt aus einem eigenen 1.12.1-Client – beides macht der Launcher
   auf der Seite „Einrichtung“
@@ -132,6 +132,20 @@ Danach führt dich der Launcher auf der Seite **Einrichtung** durch den Rest:
 
 Dann **Spielen**. Updates holst du später unter Einrichtung → Updates.
 
+## Installation (Windows)
+
+In einer PowerShell (Startmenü → „PowerShell“, keine Administratorrechte nötig):
+
+```powershell
+irm https://github.com/madosa-dev/Emberkin/releases/latest/download/emberkin-install.ps1 | iex
+```
+
+Das Skript lädt den Launcher und seine Laufzeit (eigenes Python, eigene MariaDB) aus dem neuesten Release,
+prüft die Prüfsummen und legt die Verknüpfung „Emberkin“ im Startmenü und auf dem Desktop an. Der Launcher
+öffnet sich als eigenes Fenster in Microsoft Edge (gehört zu Windows). Installiert wird nach
+`%USERPROFILE%\Games\Emberkin` (anderer Ort: vorher `$env:EMBERKIN_HOME = "D:\Spiele\Emberkin"` setzen).
+Danach geht es wie unter Linux auf der Seite **Einrichtung** weiter.
+
 ## Releases
 
 Unter [Releases](../../releases) liegt je Version eine Reihe von Dateien. Von Hand brauchst du keine davon:
@@ -139,11 +153,12 @@ Der Befehl oben lädt den Installer, alles andere holen Installer und Launcher s
 
 | Datei | Inhalt | Wer sie lädt |
 |---|---|---|
-| `emberkin-install.sh` | die Installation für einen neuen Linux-PC | du, einmal (siehe oben) |
+| `emberkin-install.sh`, `emberkin-install.ps1` | die Installation für einen neuen Linux- bzw. Windows-PC | du, einmal (siehe oben) |
 | `manifest.json` | Version und Prüfsummen aller Dateien | Installer und Launcher |
-| `launcher.tar.gz`, `runtime-linux-x64.tar.gz` | der Launcher und seine Laufzeit: Python mit pymysql und anthropic, MariaDB, umu-launcher | Installer, bei Updates der Launcher |
-| `server-linux-x64.tar.gz` | Welt- und Login-Server, Extraktoren für die Kartendaten | Launcher |
-| `proxy-linux-x64.tar.gz` | übersetzt zwischen dem 1.14.2-Client und dem 1.12-Server | Launcher |
+| `launcher.tar.gz` | der Launcher (für beide Systeme derselbe) | Installer, bei Updates der Launcher |
+| `runtime-linux-x64.tar.gz`, `runtime-windows-x64.tar.gz` | seine Laufzeit: Python mit pymysql und anthropic, MariaDB; unter Linux umu-launcher | Installer |
+| `server-linux-x64.tar.gz`, `server-windows-x64.tar.gz` | Welt- und Login-Server, Extraktoren für die Kartendaten | Launcher |
+| `proxy-linux-x64.tar.gz`, `proxy-windows-x64.tar.gz` | übersetzt zwischen dem 1.14.2-Client und dem 1.12-Server | Launcher |
 | `addon.tar.gz` | das PartyBot-Addon für den Client | Launcher |
 | `sql.tar.gz`, `worlddb.sql.gz` | Datenbank-Änderungen und die Welt-Datenbank für eine Neuinstallation | Launcher |
 | `source-….tar.gz` | der Quellcode dieses Stands (GPL): Server, Proxy und Addon | wer ihn lesen möchte |
