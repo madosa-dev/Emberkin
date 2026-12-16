@@ -108,13 +108,12 @@ erzeugen und Updates, die nur geänderte Teile laden und vorher deine Charaktere
 
 ## Was du brauchst
 
-- einen eigenen **World-of-Warcraft-Client 1.14.2.42597** (nicht enthalten)
-- den **Arctium WoW Launcher** im Client-Ordner (verbindet den Client mit eigenen Servern)
-- **Linux** x86_64 oder **Windows** 10/11 (64 Bit) – sonst nichts: Datenbank und Python bringt Emberkin
-  selbst mit (unter Linux auch umu-launcher; Proton lädt umu beim ersten Spielstart)
-- **Kartendaten** für den Server (nicht enthalten): entweder ein Paket von einer Adresse, die du
-  bekommen hast, oder selbst erzeugt aus einem eigenen 1.12.1-Client – beides macht der Launcher
-  auf der Seite „Einrichtung“
+- einen PC mit **Windows 10/11** oder **Linux**
+- den **WoW-Client 1.14.2** und darin den **Arctium Launcher** – beides bringst du selbst mit
+- die **Kartendaten** für den Server – der Launcher hilft dir, sie zu bekommen
+- wer möchte: einen **Claude-Schlüssel**, damit deine Begleiter frei mit dir reden
+
+Alles andere bringt Emberkin mit.
 
 ## Installation (Linux)
 
