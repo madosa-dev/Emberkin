@@ -380,6 +380,36 @@ begin
   StopLauncher(Pids);
 end;
 
+// "Everything": only what Emberkin put there, then the folder if nothing else is left in it (it may be a folder the
+// player chose that holds other things, e.g. D:\Games: the setup does not warn about an existing folder)
+procedure DeleteOwnDir(Dir, Name: String);
+begin
+  if DirExists(Dir + '\' + Name) then
+    DelTree(Dir + '\' + Name, True, True, True);
+end;
+
+procedure DeleteOwn(Dir: String);
+begin
+  DeleteOwnDir(Dir, 'addon');
+  DeleteOwnDir(Dir, 'app');
+  DeleteOwnDir(Dir, 'backups');
+  DeleteOwnDir(Dir, 'downloads');
+  DeleteOwnDir(Dir, 'eternity-chat');
+  DeleteOwnDir(Dir, 'mysql');
+  DeleteOwnDir(Dir, 'proxy');
+  DeleteOwnDir(Dir, 'proxy-active');
+  DeleteOwnDir(Dir, 'run');
+  DeleteOwnDir(Dir, 'runtime');
+  DeleteOwnDir(Dir, 'runtime.new');
+  DeleteOwnDir(Dir, 'server');
+  DeleteOwnDir(Dir, 'sql');
+  DeleteOwnDir(Dir, 'prefix');
+  DeleteFile(Dir + '\launcher.json');
+  DeleteFile(Dir + '\client.json');
+  DeleteFile(Dir + '\client.env');
+  RemoveDir(Dir);           // only when nothing else is left in it
+end;
+
 // after Windows' own "Sind Sie sicher …?": everything, or only the launcher and its runtime
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
@@ -388,5 +418,5 @@ begin
       'Mit „Nein“ bleiben sie in ' + ExpandConstant('{app}') + ', und eine spätere Installation macht dort weiter.',
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
   if (CurUninstallStep = usPostUninstall) and DeleteEverything then
-    DelTree(ExpandConstant('{app}'), True, True, True);
+    DeleteOwn(ExpandConstant('{app}'));
 end;

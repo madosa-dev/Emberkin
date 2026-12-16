@@ -75,7 +75,9 @@ jobs:
 
   server:
     if: inputs.parts == 'all' || contains(format(',{0},', inputs.parts), ',server,')
-    runs-on: ubuntu-24.04
+    # the oldest supported runner: the server then runs on glibc 2.35 and newer (Ubuntu 22.04, Debian 12, Mint 21);
+    # built on 24.04 it needed 2.38 (0.9.2)
+    runs-on: ubuntu-22.04
     steps:
       - name: Access to the code
         env:
@@ -99,6 +101,12 @@ jobs:
             -DBUILD_EXTRACTORS=ON -DBUILD_FOR_HOST_CPU=OFF -DDEBUG_SYMBOLS=OFF -DCONF_DIR:STRING=./etc
           cmake --build build -j"$(nproc)"
           cmake --install build
+      - name: glibc it needs (at most 2.35)
+        run: |
+          set -euo pipefail
+          need=$(for f in stage/server/bin/*; do objdump -T "$f" 2>/dev/null || true; done | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -Vu | tail -1)
+          echo "glibc: $need"
+          [ "$(printf '%s\n2.35\n' "$need" | sort -V | tail -1)" = "2.35" ] || { echo "::error::The server needs glibc $need (> 2.35)"; exit 1; }
       - name: Package
         run: python3 EternityCore/contrib/release/build_release.py --component server --server-stage stage/server --out dist
       - uses: actions/upload-artifact@v4
