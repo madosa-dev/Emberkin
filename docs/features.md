@@ -15,7 +15,7 @@ Everything Emberkin does, in detail. The short version is in the [README](../REA
 - They talk with you in group chat and in whispers. They know their gear, bags, gold and quests with
   progress, and answer with clickable item links. With an AI they answer freely instead of with fixed
   lines: your own Claude or OpenAI key, or for free a model on your own PC through Ollama or LM Studio (or
-  any other OpenAI-compatible server, such as OpenRouter). You choose it in the launcher's Settings.
+  any other OpenAI-compatible server, such as OpenRouter). You choose it on the launcher's AI chat page.
 - Short orders in group chat or whispers are carried out at once, even without Claude: "stay", "follow",
   "come here", "leave the group for 30 minutes", "share the quest …" or "trade me".
 - They speak up on their own: when a fight gets tight, when they like your new armor, when the gold for the
