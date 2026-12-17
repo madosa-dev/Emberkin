@@ -20,6 +20,9 @@ static class LaunchOptions
     public static Option<string> CdnRegion = new("--region", () => "EU");
     public static Option<bool> SkipConnectionPatching = new("--skip", () => false, "Allows connection to servers that come with already patched clients.");
 
+    // Emberkin: log in from the Emberkin launcher (Misc/LauncherLogin.cs).
+    public static Option<string> LauncherLoginToken = new("--launcher-login", "Emberkin: the login text for the client's launcher login (-launcherlogin).");
+
     // Game command line options.
     public static Option<string> GameConfig = new("-config", () => "Config.wtf");
 
@@ -42,7 +45,8 @@ static class LaunchOptions
         ProductName,
         CdnRegion,
         GameConfig,
-        SkipConnectionPatching
+        SkipConnectionPatching,
+        LauncherLoginToken
     };
 
     static Command ConfigureCommandLine(Command rootCommand)

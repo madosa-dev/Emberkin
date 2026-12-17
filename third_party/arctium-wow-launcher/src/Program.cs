@@ -26,6 +26,13 @@ LaunchOptions.RootCommand.SetHandler(async context =>
     // Add config parameter to the game command line.
     gameCommandLine += $" -config {context.ParseResult.GetValueForOption(LaunchOptions.GameConfig)}";
 
+    // Emberkin: the launcher login (Misc/LauncherLogin.cs); without the option no old token is left for the client.
+    var launcherLogin = context.ParseResult.GetValueForOption(LaunchOptions.LauncherLoginToken);
+    if (!string.IsNullOrEmpty(launcherLogin) && OperatingSystem.IsWindows() && Arctium.WoW.Launcher.Misc.LauncherLogin.Write(launcherLogin))
+        gameCommandLine += " -launcherlogin";
+    else if (OperatingSystem.IsWindows())
+        Arctium.WoW.Launcher.Misc.LauncherLogin.Clear();
+
     if (string.IsNullOrEmpty(appPath) || !Launcher.LaunchGame(appPath, gameCommandLine, context.ParseResult))
         WaitAndExit(5000);
 });

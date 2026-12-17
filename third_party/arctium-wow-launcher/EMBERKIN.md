@@ -17,6 +17,12 @@ state as uploaded to https://github.com/Worlgun/WoW-Launcher (commit d3bf9caed8c
    signature modulus again, as in the launcher's earlier versions. The last state took it from the crypto modulus,
    which gives another seed than the 179D3DC3235629D07113A9B3867F97A7 its own comment names and servers expect:
    logging in ended with WOW51900319 right after the password.
+4. `src/Misc/LauncherLogin.cs`, `src/LaunchOptions.cs`, `src/Program.cs`: the option `--launcher-login <text>` (2026-12-17).
+   It writes `WEB_TOKEN` (DPAPI with the client's entropy) and `GAME_ACCOUNT` into the key the launcher already
+   patches the client's `-launcherlogin` to (`…\Custom Game Server Dev\Battle.net\Launch Options\WoW`) and starts the
+   client with `-launcherlogin`: the Emberkin launcher logs the player in with a one-time token, the client goes
+   straight to the character list. Without the option the values are removed. The program carries the text
+   `EMBERKIN-LAUNCHER-LOGIN-1`, by which the Emberkin launcher tells this build from older ones.
 
 The release workflow builds it (Native AOT, win-x64, job `arctium`) into `arctium-win-x64.tar.gz`: the program
 and this license. The Emberkin launcher puts it into the client folder on request (page "Einrichtung"), only
