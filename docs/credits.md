@@ -22,8 +22,9 @@ release contains their complete source code at exactly its state (`source-*.tar.
   client folder on request; Arctium itself does not support this version
 - [Proton](https://github.com/ValveSoftware/Proton) or [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom) –
   runs the Windows client on Linux; umu-launcher downloads it by itself on the first game start
-- [Claude](https://www.anthropic.com/claude) by Anthropic – lets companions answer freely if you like
-  (your own access needed)
+- [Claude](https://www.anthropic.com/claude) by Anthropic, the [OpenAI API](https://platform.openai.com), or a local
+  model through [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai) or another OpenAI-compatible server –
+  let companions answer freely if you like (your own access needed)
 
 **Shipped** (unchanged, with their licenses)
 

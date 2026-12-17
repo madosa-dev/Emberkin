@@ -7,7 +7,8 @@ The short version is in the [README](../README.md#get-started).
 - a PC with **Windows 10/11** or **Linux**
 - the **WoW client 1.14.2** – you bring it yourself
 - the **map data** for the server – the launcher helps you get it
-- if you like: a **Claude key**, so your companions talk with you freely
+- if you like: an **AI** for your companions to talk with you freely – a Claude or OpenAI key, or a free
+  local model through [Ollama](https://ollama.com) or LM Studio
 
 Emberkin brings everything else.
 

@@ -33,7 +33,8 @@ Windows: **[Installation](docs/installation.md)**.
 
 - **Companions with a mind of their own** – each with a personality you hear in every line. Affection grows
   with every fight and unlocks trust: gear swaps, bag sorting, portals, crafting. Give orders in plain chat
-  ("stay", "follow", "trade me"), or let them talk freely with your own Claude key.
+  ("stay", "follow", "trade me"), or let them talk freely through an AI: Claude, OpenAI, or a free model
+  on your own PC (Ollama, LM Studio).
 - **Combat with a plan** – roles by talents and gear, real threat, interrupts, crowd control that holds, planned
   pulls and a retreat before it all goes wrong.
 - **Dungeons, led for you** – the tank walks the way to every boss, opens the doors and knows the special
@@ -80,8 +81,8 @@ AI-written does not mean untested:
   Windows; the setup is tried on a Windows test machine, and every release file is checked against its
   checksum after upload.
 
-The companions' in-game conversations are a separate thing: they use Claude only if you add your own key in
-the launcher. Without one they speak with fixed lines.
+The companions' in-game conversations are a separate thing: they use an AI only if you set one up in the
+launcher – your own Claude or OpenAI key, or a free local model. Without one they speak with fixed lines.
 
 Found something odd? **[Report a bug](https://github.com/madosa-dev/Emberkin/issues/new?template=bug.yml)** or
 **[suggest a feature](https://github.com/madosa-dev/Emberkin/issues/new?template=feature.yml)**.
