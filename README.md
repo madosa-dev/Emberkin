@@ -33,8 +33,9 @@ Windows: **[Installation](docs/installation.md)**.
 
 - **Companions with a mind of their own** – each with a personality you hear in every line. Affection grows
   with every fight and unlocks trust: gear swaps, bag sorting, portals, crafting. Give orders in plain chat
-  ("stay", "follow", "trade me"), or let them talk freely through an AI: Claude, OpenAI, or a free model
-  on your own PC (Ollama, LM Studio).
+  ("stay", "follow", "trade me"), or connect an AI – Claude, OpenAI, or a free model on your own PC (Ollama,
+  LM Studio) – and they understand anything you say and act on it, take tactics mid-fight, keep standing
+  orders, remember what you went through and offer help on their own.
 - **Combat with a plan** – roles by talents and gear, real threat, interrupts, crowd control that holds, planned
   pulls and a retreat before it all goes wrong.
 - **Dungeons, led for you** – the tank walks the way to every boss, opens the doors and knows the special

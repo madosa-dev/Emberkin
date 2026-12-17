@@ -16,6 +16,15 @@ Everything Emberkin does, in detail. The short version is in the [README](../REA
   progress, and answer with clickable item links. With an AI they answer freely instead of with fixed
   lines: your own Claude or OpenAI key, or for free a model on your own PC through Ollama or LM Studio (or
   any other OpenAI-compatible server, such as OpenRouter). You choose it on the launcher's AI chat page.
+- With an AI they also act on what you say: "I'm thirsty" brings water, "take us to Ironforge" a portal,
+  "sheep the big one" a polymorph, "give me your Linen Cloth" the cloth. Destroying items, giving gold or
+  abandoning quests asks with a Yes/No popup first.
+- Standing orders keep running: collect 10 Wolf Pelts, watch out for Peacebloom or a rare, "only I pull",
+  "remind me of my trainer in 20 minutes". The **Standing orders** window (`/pborders`) shows them all.
+- They remember what you tell them and what you went through together (right-click → **Memories**), and how
+  you talk to them changes their affection.
+- They offer help on their own – water when your mana runs low, bandages from your cloth, a better item they
+  found, a trip to town when the bags are full of junk – with a Yes/No popup.
 - Short orders in group chat or whispers are carried out at once, even without Claude: "stay", "follow",
   "come here", "leave the group for 30 minutes", "share the quest …" or "trade me".
 - They speak up on their own: when a fight gets tight, when they like your new armor, when the gold for the
