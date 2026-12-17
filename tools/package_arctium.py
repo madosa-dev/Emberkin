@@ -2,7 +2,7 @@
 """Packs Emberkin's build of the Arctium WoW Launcher (third_party/arctium-wow-launcher, CI job "arctium") for a
 release: arctium-win-x64.tar.gz with the program and its license, and arctium.json (file, sha256, size, commit) as
 the other CI parts have it. build_release.py puts it into the manifest as "arctium"; the launcher installs it into
-the client folder when the player asks for it (page "Einrichtung").
+the client folder when the player asks for it (page "Setup").
 
     python tools/package_arctium.py --exe "out/Arctium WoW Launcher.exe" --out dist
 """
@@ -30,7 +30,7 @@ def main():
     with open(args.exe, "rb") as f:
         exe = f.read()
     if exe[:2] != b"MZ":
-        raise SystemExit(f"{args.exe}: kein Windows-Programm")
+        raise SystemExit(f"{args.exe}: not a Windows program")
     with open(os.path.join(SOURCE, "LICENSE"), "rb") as f:
         notice = f.read() + b"\n\n" + open(os.path.join(SOURCE, "EMBERKIN.md"), "rb").read()
 

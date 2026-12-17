@@ -1,0 +1,38 @@
+name: Report a bug
+description: Something does not work as it should – in the game, in the launcher or during installation.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce it
+      placeholder: |
+        1. …
+        2. …
+  - type: input
+    id: version
+    attributes:
+      label: Emberkin version
+      description: Shown at the bottom left of the launcher, for example 0.9.6.
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Linux
+        - Windows
+  - type: textarea
+    id: log
+    attributes:
+      label: Log or screenshot (if at hand)
+      description: >-
+        For example from the launcher: "Server" page → logs, or the start log on the "Client" page.
+        Please look it over first – you can replace account names or paths that contain your name.
+      render: text

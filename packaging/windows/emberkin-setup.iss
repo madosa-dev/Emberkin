@@ -3,15 +3,15 @@
 ; Small on purpose: it downloads the launcher and its runtime (Python, MariaDB) from the newest release of
 ; madosa-dev/Emberkin, checks them against the sha256 sums in that release's manifest.json and sets them up as
 ; emberkin-install.ps1 does - for this user only (no administrator), in %USERPROFILE%\Games\Emberkin unless
-; another folder is chosen. Server, database, map data and client the launcher does on its page "Einrichtung".
+; another folder is chosen. Server, database, map data and client the launcher does on its page "Setup".
 ; So one setup program serves every release, and running it again brings a newer runtime.
 ;
 ; Uninstalling removes the launcher, the runtime and the shortcuts; the characters, the database, the server and
-; the map data stay, unless the question at the start is answered with "Ja".
+; the map data stay, unless the question at the start is answered with "Yes".
 ;
-;   ISCC.exe emberkin-setup.iss [/DSetupVersion=2026.12.16] [/DReleaseUrl=https://…/download/]
+;   ISCC.exe emberkin-setup.iss [/DSetupVersion=2026.12.16] [/DReleaseUrl=https://.../download/]
 ;
-; Silent (tests): Emberkin-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR="…" /LOG="…"
+; Silent (tests): Emberkin-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR="..." /LOG="..."
 
 #ifndef SetupVersion
   #define SetupVersion "1.0"
@@ -28,7 +28,7 @@ AppVerName=Emberkin
 AppPublisher=Emberkin
 AppPublisherURL=https://github.com/madosa-dev/Emberkin
 AppSupportURL=https://github.com/madosa-dev/Emberkin/issues
-AppComments=Solo durch die alte Welt
+AppComments=Solo in the old world
 DefaultDirName={%USERPROFILE}\Games\Emberkin
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
@@ -55,24 +55,24 @@ VersionInfoDescription=Emberkin Setup
 VersionInfoProductName=Emberkin
 
 [Languages]
-Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-WelcomeLabel1=Willkommen bei Emberkin
-WelcomeLabel2=Solo durch die alte Welt, mit Begleitern, die mitdenken.%n%nDieses Setup lädt den Launcher und seine Laufzeit (Python, MariaDB, zusammen etwa 55 MB) aus dem neuesten Release und richtet sie für dich ein. Administratorrechte braucht es nicht.%n%nServer, Datenbank und Kartendaten richtet danach der Launcher auf seiner Seite „Einrichtung“ ein. Den WoW-Client 1.14.2 bringst du selbst mit.
-FinishedHeadingLabel=Emberkin ist eingerichtet
-FinishedLabelNoIcons=Im Launcher führt dich die Seite „Einrichtung“ durch den Rest: Server und Datenbank, Kartendaten und dein Client.
-FinishedLabel=Im Launcher führt dich die Seite „Einrichtung“ durch den Rest: Server und Datenbank, Kartendaten und dein Client.%n%nEmberkin findest du im Startmenü.
+WelcomeLabel1=Welcome to Emberkin
+WelcomeLabel2=Solo in the old world, with companions who think for themselves.%n%nThis setup downloads the launcher and its runtime (Python, MariaDB, about 55 MB together) from the newest release and sets them up for you. No administrator rights needed.%n%nAfterwards, the launcher sets up the server, database and map data on its "Setup" page. You bring your own WoW client 1.14.2.
+FinishedHeadingLabel=Emberkin is set up
+FinishedLabelNoIcons=In the launcher, the "Setup" page walks you through the rest: server and database, map data and your client.
+FinishedLabel=In the launcher, the "Setup" page walks you through the rest: server and database, map data and your client.%n%nYou will find Emberkin in the Start menu.
 
 [Tasks]
-Name: "desktopicon"; Description: "Verknüpfung auf dem &Desktop"; GroupDescription: "Verknüpfungen:"
+Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"
 
 [Icons]
-Name: "{userprograms}\Emberkin"; Filename: "{app}\runtime\python\pythonw.exe"; Parameters: """{app}\app\contrib\eternity-launcher\eternity_launcher.py"""; WorkingDir: "{app}"; IconFilename: "{app}\app\contrib\eternity-launcher\icon.ico"; Comment: "Solo durch die alte Welt"
-Name: "{userdesktop}\Emberkin"; Filename: "{app}\runtime\python\pythonw.exe"; Parameters: """{app}\app\contrib\eternity-launcher\eternity_launcher.py"""; WorkingDir: "{app}"; IconFilename: "{app}\app\contrib\eternity-launcher\icon.ico"; Comment: "Solo durch die alte Welt"; Tasks: desktopicon
+Name: "{userprograms}\Emberkin"; Filename: "{app}\runtime\python\pythonw.exe"; Parameters: """{app}\app\contrib\eternity-launcher\eternity_launcher.py"""; WorkingDir: "{app}"; IconFilename: "{app}\app\contrib\eternity-launcher\icon.ico"; Comment: "Solo in the old world"
+Name: "{userdesktop}\Emberkin"; Filename: "{app}\runtime\python\pythonw.exe"; Parameters: """{app}\app\contrib\eternity-launcher\eternity_launcher.py"""; WorkingDir: "{app}"; IconFilename: "{app}\app\contrib\eternity-launcher\icon.ico"; Comment: "Solo in the old world"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\runtime\python\pythonw.exe"; Parameters: """{app}\app\contrib\eternity-launcher\eternity_launcher.py"""; WorkingDir: "{app}"; Description: "Emberkin jetzt starten"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\runtime\python\pythonw.exe"; Parameters: """{app}\app\contrib\eternity-launcher\eternity_launcher.py"""; WorkingDir: "{app}"; Description: "Start Emberkin now"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\app"
@@ -95,7 +95,7 @@ end;
 
 procedure InitializeWizard;
 begin
-  DownloadPage := CreateDownloadPage('Lädt Emberkin', 'Launcher und Laufzeit aus dem neuesten Release, mit Prüfsummen.', @OnDownloadProgress);
+  DownloadPage := CreateDownloadPage('Downloading Emberkin', 'The launcher and runtime from the newest release, with checksums.', @OnDownloadProgress);
   DownloadPage.ShowBaseNameInsteadOfUrl := True;
 end;
 
@@ -108,7 +108,7 @@ begin
     Result := String(Raw);
 end;
 
-// The value of "key": "…" in Json, the first one at or after From (manifest.json and installed.json are
+// The value of "key": "..." in Json, the first one at or after From (manifest.json and installed.json are
 // Python's json.dump with indent 2: "key": "value").
 function JsonValue(const Json, Key: String; From: Integer): String;
 var
@@ -174,7 +174,7 @@ begin
       end;
     end;
   except
-    Log('Prozessliste nicht lesbar: ' + GetExceptionMessage);
+    Log('Cannot read the process list: ' + GetExceptionMessage);
   end;
 end;
 
@@ -193,25 +193,25 @@ begin
     Wnd := FindWindowByWindowName('Emberkin');
     if Wnd = 0 then
       Break;
-    Log('Schließt das Launcher-Fenster.');
+    Log('Closing the launcher window.');
     PostMessage(Wnd, $0010, 0, 0);
     Sleep(300);
   end;
-  Log('Beendet den Launcher:' + Pids);
+  Log('Stopping the launcher:' + Pids);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T' + Pids, '', SW_HIDE, ewWaitUntilTerminated, RC);
   Sleep(1000);
 end;
 
 function ServerRunning(const Others, Afterwards: String): String;
 begin
-  Result := 'Der Emberkin-Server läuft noch (' + Others + '). Erst im Launcher „Server stoppen“, ' + Afterwards;
+  Result := 'The Emberkin server is still running (' + Others + '). Click "Stop server" in the launcher first, ' + Afterwards;
 end;
 
 function InitializeSetup: Boolean;
 begin
   Result := FileExists(ExpandConstant('{sys}\tar.exe'));
   if not Result then
-    SuppressibleMsgBox('tar.exe fehlt - es gehört seit Windows 10 Version 1803 zu Windows. Bitte Windows aktualisieren.', mbCriticalError, MB_OK, IDOK);
+    SuppressibleMsgBox('tar.exe is missing - it has been part of Windows since Windows 10 version 1803. Please update Windows.', mbCriticalError, MB_OK, IDOK);
 end;
 
 // Ready -> install: is a server running, what does the newest release have, then download what is needed.
@@ -227,7 +227,7 @@ begin
   FindProcesses(Dir, Pids, Others);
   if Others <> '' then
   begin
-    SuppressibleMsgBox(ServerRunning(Others, 'dann das Setup noch einmal.'), mbError, MB_OK, IDOK);
+    SuppressibleMsgBox(ServerRunning(Others, 'then run the setup again.'), mbError, MB_OK, IDOK);
     Result := False;
     Exit;
   end;
@@ -241,14 +241,14 @@ begin
       ReleaseVersion := JsonValue(Manifest, 'version', 1);
       P := JsonObject(Manifest, 'runtime-windows');
       if (P = 0) or (JsonObject(Manifest, 'server-windows') = 0) then
-        RaiseException('Das neueste Release (' + ReleaseVersion + ') hat noch keine Windows-Fassung.');
+        RaiseException('The newest release (' + ReleaseVersion + ') has no Windows version yet.');
       RuntimeFile := JsonValue(Manifest, 'file', P);
       RuntimeSha := JsonValue(Manifest, 'sha256', P);
       P := JsonObject(Manifest, 'launcher');
       LauncherFile := JsonValue(Manifest, 'file', P);
       LauncherSha := JsonValue(Manifest, 'sha256', P);
       if (RuntimeFile = '') or (RuntimeSha = '') or (LauncherFile = '') or (LauncherSha = '') then
-        RaiseException('Die manifest.json des Releases ist unvollständig.');
+        RaiseException('The release''s manifest.json is incomplete.');
       Log('Release ' + ReleaseVersion + ': ' + LauncherFile + ' ' + LauncherSha + ', ' + RuntimeFile + ' ' + RuntimeSha);
       Installed := FileText(AddBackslash(Dir) + 'run\installed.json');
       NewRuntime := (JsonValue(Installed, 'runtime', 1) <> RuntimeSha) or not FileExists(AddBackslash(Dir) + 'runtime\python\pythonw.exe');
@@ -257,14 +257,14 @@ begin
       if NewRuntime then
         DownloadPage.Add(ReleaseUrl + RuntimeFile, RuntimeFile, RuntimeSha)
       else
-        Log('Die Laufzeit ist schon auf diesem Stand.');
+        Log('The runtime is already up to date.');
       DownloadPage.Download;
     except
       if DownloadPage.AbortedByUser then
-        Log('Download abgebrochen.')
+        Log('Download cancelled.')
       else
-        SuppressibleMsgBox('Emberkin ließ sich nicht laden: ' + GetExceptionMessage + #13#10#13#10 +
-          'Besteht eine Internetverbindung? Dann bitte noch einmal versuchen.', mbCriticalError, MB_OK, IDOK);
+        SuppressibleMsgBox('Emberkin could not be downloaded: ' + GetExceptionMessage + #13#10#13#10 +
+          'Are you connected to the internet? Then please try again.', mbCriticalError, MB_OK, IDOK);
       Result := False;
     end;
   finally
@@ -290,7 +290,7 @@ begin
     'path, launcher, runtime = sys.argv[1:4]' + #10 +
     'state = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {"version": None, "components": {}}' + #10 +
     'state.setdefault("components", {})' + #10 +
-    'state["components"]["launcher"] = launcher   # the rest (and the version) come with "Herunterladen und einrichten"' + #10 +
+    'state["components"]["launcher"] = launcher   # the rest (and the version) come with "Download and set up"' + #10 +
     'state["components"]["runtime"] = runtime' + #10 +
     'state["updated"] = datetime.datetime.now().isoformat(timespec="seconds")' + #10 +
     'json.dump(state, open(path, "w", encoding="utf-8"), indent=2)' + #10;
@@ -311,14 +311,14 @@ begin
   FindProcesses(Dir, Pids, Others);
   if Others <> '' then
   begin
-    Result := ServerRunning(Others, 'dann das Setup noch einmal.');
+    Result := ServerRunning(Others, 'then run the setup again.');
     Exit;
   end;
   StopLauncher(Pids);
 
   if not Untar(Tmp + '\' + LauncherFile, Tmp + '\launcher') then
   begin
-    Result := 'Das Launcher-Archiv lässt sich nicht entpacken.';
+    Result := 'The launcher archive could not be unpacked.';
     Exit;
   end;
   ForceDirectories(Dir + '\app\contrib');
@@ -335,7 +335,7 @@ begin
   end;
   if not Untar(Tmp + '\' + LauncherFile, Dir + '\app') then
   begin
-    Result := 'Der Launcher lässt sich nicht nach ' + Dir + '\app entpacken.';
+    Result := 'The launcher could not be unpacked to ' + Dir + '\app.';
     Exit;
   end;
 
@@ -344,17 +344,17 @@ begin
     DelTree(Dir + '\runtime.new', True, True, True);
     if not Untar(Tmp + '\' + RuntimeFile, Dir + '\runtime.new') then
     begin
-      Result := 'Die Laufzeit lässt sich nicht entpacken.';
+      Result := 'The runtime could not be unpacked.';
       Exit;
     end;
     if DirExists(Dir + '\runtime') and not DelTree(Dir + '\runtime', True, True, True) then
     begin
-      Result := 'Der Ordner ' + Dir + '\runtime lässt sich nicht ersetzen - läuft noch etwas daraus?';
+      Result := 'The folder ' + Dir + '\runtime could not be replaced - is something still running from it?';
       Exit;
     end;
     if not RenameFile(Dir + '\runtime.new', Dir + '\runtime') then
     begin
-      Result := 'Die neue Laufzeit lässt sich nicht an ihren Platz legen.';
+      Result := 'The new runtime could not be moved into place.';
       Exit;
     end;
   end;
@@ -362,7 +362,7 @@ begin
   SaveStringToFile(Tmp + '\record.py', RecordScript, False);
   if not Exec(Dir + '\runtime\python\python.exe', '"' + Tmp + '\record.py" "' + Dir + '\run\installed.json" ' +
               LauncherSha + ' ' + RuntimeSha, Dir, SW_HIDE, ewWaitUntilTerminated, RC) or (RC <> 0) then
-    Result := 'run\installed.json lässt sich nicht schreiben (' + IntToStr(RC) + ').';
+    Result := 'run\installed.json could not be written (' + IntToStr(RC) + ').';
 end;
 
 function InitializeUninstall: Boolean;
@@ -374,7 +374,7 @@ begin
   FindProcesses(Dir, Pids, Others);
   if Others <> '' then
   begin
-    SuppressibleMsgBox(ServerRunning(Others, 'dann Emberkin entfernen.'), mbError, MB_OK, IDOK);
+    SuppressibleMsgBox(ServerRunning(Others, 'then uninstall Emberkin.'), mbError, MB_OK, IDOK);
     Result := False;
     Exit;
   end;
@@ -411,12 +411,12 @@ begin
   RemoveDir(Dir);           // only when nothing else is left in it
 end;
 
-// after Windows' own "Sind Sie sicher …?": everything, or only the launcher and its runtime
+// after Windows' own "Are you sure ...?": everything, or only the launcher and its runtime
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
-    DeleteEverything := SuppressibleMsgBox('Auch deine Charaktere löschen - mit Datenbank, Server und Kartendaten?' + #13#10#13#10 +
-      'Mit „Nein“ bleiben sie in ' + ExpandConstant('{app}') + ', und eine spätere Installation macht dort weiter.',
+    DeleteEverything := SuppressibleMsgBox('Also delete your characters - with the database, server and map data?' + #13#10#13#10 +
+      'With "No" they stay in ' + ExpandConstant('{app}') + ', and a later installation picks up where you left off.',
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
   if (CurUninstallStep = usPostUninstall) and DeleteEverything then
     DeleteOwn(ExpandConstant('{app}'));

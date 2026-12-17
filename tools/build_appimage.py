@@ -54,19 +54,19 @@ def main():
     manifest = json.loads(manifest_raw)
     c = manifest["components"]
     if "runtime" not in c:
-        raise SystemExit(f"Release {manifest['version']} hat keine Linux-Laufzeit.")
+        raise SystemExit(f"Release {manifest['version']} has no Linux runtime.")
     payload = {"manifest.json": manifest_raw}
     for name, sha in ((c["launcher"]["file"], c["launcher"]["sha256"]), (c["runtime"]["file"], c["runtime"]["sha256"]),
                       (manifest["installer"]["file"], manifest["installer"]["sha256"])):
         data = release_file(name, args.release_dir)
         if sha256(data) != sha:
-            raise SystemExit(f"{name}: Prüfsumme stimmt nicht mit manifest.json überein.")
+            raise SystemExit(f"{name}: checksum does not match manifest.json.")
         payload[name] = data
     print(f"Release {manifest['version']}: " + ", ".join(f"{n} ({len(d) / 1048576:.1f} MB)" for n, d in payload.items()))
 
     runtime = get(TYPE2_RUNTIME[0])
     if sha256(runtime) != TYPE2_RUNTIME[1]:
-        raise SystemExit("Die AppImage-Laufzeit (type2-runtime) hat eine andere Prüfsumme als festgelegt.")
+        raise SystemExit("The AppImage runtime (type2-runtime) has a different checksum than the pinned one.")
 
     with tempfile.TemporaryDirectory(prefix="emberkin-appimage-") as tmp:
         app = os.path.join(tmp, "Emberkin.AppDir")

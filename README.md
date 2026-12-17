@@ -1,170 +1,175 @@
 <p align="center">
-  <img src="docs/images/emberkin-banner.svg" alt="Emberkin – Solo durch die alte Welt, mit Begleitern, die mitdenken" width="100%">
+  <img src="docs/images/emberkin-banner.svg" alt="Emberkin – Solo in the old world, with companions who think for themselves" width="100%">
 </p>
 
-Emberkin ist ein Einzelspieler-Server für World of Warcraft Classic (Server 1.12, Client 1.14.2). Du spielst
-allein, aber nicht einsam: Deine Begleiter kämpfen mit dir, übernehmen deine Quests, führen dich durch
-Dungeons, reden mit dir und warten am Lagerfeuer, wenn du offline bist. Ein eigener Launcher kümmert sich um
-Server, Datenbank, Updates und den Spielstart.
+Emberkin is a single-player server for World of Warcraft Classic (server 1.12, client 1.14.2). You play alone,
+but never lonely: your companions fight at your side, take on your quests, lead you through dungeons, talk with
+you and wait at the campfire while you are offline. A launcher of its own takes care of the server, the
+database, updates and starting the game.
 
 <p align="center">
-  <img src="docs/images/launcher-home.png" alt="Der Emberkin-Launcher: Shadowshield, Bloodbane und Gromarash warten am Lagerfeuer" width="100%">
+  <img src="docs/images/launcher-home.png" alt="The Emberkin launcher: Shadowshield, Bloodbane and Gromarash wait at the campfire" width="100%">
 </p>
 
-**Herunterladen:** Windows 10/11 → **[Emberkin-Setup.exe](https://github.com/madosa-dev/Emberkin/releases/latest/download/Emberkin-Setup.exe)**, Linux →
-**[Emberkin-x86_64.AppImage](https://github.com/madosa-dev/Emberkin/releases/latest/download/Emberkin-x86_64.AppImage)**. Eine Datei, starten, den Rest erledigt der
-Launcher – Einzelheiten unter [Installation (Windows)](#installation-windows) und
-[Installation (Linux)](#installation-linux). Den WoW-Client 1.14.2 bringst du selbst mit.
+**Download:** Windows 10/11 → **[Emberkin-Setup.exe](https://github.com/madosa-dev/Emberkin/releases/latest/download/Emberkin-Setup.exe)**, Linux →
+**[Emberkin-x86_64.AppImage](https://github.com/madosa-dev/Emberkin/releases/latest/download/Emberkin-x86_64.AppImage)**. One file, start it, and the launcher does the
+rest – details under [Installation (Windows)](#installation-windows) and
+[Installation (Linux)](#installation-linux). You bring your own WoW client 1.14.2.
 
-Dieses Repository enthält die **Releases** und den Launcher. Entwickelt wird in den Code-Repositories;
-jedes Release bringt den Quellcode genau seines Stands mit (siehe Lizenz).
+This repository holds the **releases** and the launcher packaging. Development happens in the code
+repositories; every release carries the source code of exactly its state (see License).
 
-## Was Emberkin bietet
+## What Emberkin offers
 
-### Begleiter mit eigenem Kopf
+### Companions with a mind of their own
 
-- Du triffst Abenteurer in der Welt und lädst sie in deine Gruppe ein. Nach einer Weile gemeinsamer
-  Reise fragen sie, ob sie dauerhaft bleiben dürfen, und später sogar, ob sie in deine Charakterliste
-  wechseln sollen.
-- Jeder Begleiter hat seine Art: gesprächig, wortkarg, bequem, häuslich, Bastler oder Sammler. Das hört
-  man an jedem Satz, den er sagt.
-- Zuneigung wächst mit jedem Kampf und jeder Quest. Sie schaltet Vertrauen frei (Ausrüstung tauschen,
-  Taschen ordnen, Beschwören, Portale, Herstellen auf Wunsch) und bringt Eigenschaften wie *Nachteule*,
-  *Sammler* oder *Letztes Gefecht*.
-- Sie reden mit dir im Gruppenchat und im Flüstern. Sie kennen ihre Ausrüstung, Taschen, ihr Gold und
-  ihre Quests samt Fortschritt und antworten mit anklickbaren Gegenstands-Links. Mit einem eigenen Zugang
-  zu Claude antworten sie frei statt mit festen Sätzen.
-- Kurze Ansagen im Gruppenchat oder Flüstern führen sie sofort aus, auch ohne Claude: „bleib“, „folge“,
-  „komm her“, „verlass die Gruppe für 30 Minuten“, „teil mir die Quest …“ oder „handel mich an“.
-- Sie melden sich von selbst: wenn ein Kampf eng wird, wenn ihnen deine neue Rüstung gefällt, wenn das
-  Geld für den Flug nicht reicht.
-- Während du offline bist, üben sie ihren Beruf oder sammeln in der Wildnis. Einmal am Spieltag schicken
-  sie dir ein Paket mit der Post.
+- You meet adventurers out in the world and invite them into your group. After travelling together for a
+  while they ask whether they may stay for good, and later even whether they should move into your
+  character list.
+- Every companion has a way of their own: chatty, taciturn, easygoing, homely, tinkerer or collector. You
+  hear it in every line they say.
+- Affection grows with every fight and every quest. It unlocks trust (swapping gear, sorting bags,
+  summoning, portals, crafting on request) and brings traits such as *Night Owl*, *Collector* or
+  *Last Stand*.
+- They talk with you in group chat and in whispers. They know their gear, bags, gold and quests with
+  progress, and answer with clickable item links. With your own access to Claude they answer freely instead
+  of with fixed lines.
+- Short orders in group chat or whispers are carried out at once, even without Claude: "stay", "follow",
+  "come here", "leave the group for 30 minutes", "share the quest …" or "trade me".
+- They speak up on their own: when a fight gets tight, when they like your new armor, when the gold for the
+  flight runs short.
+- While you are offline they practice their profession or gather in the wild. Once per game day they send
+  you a parcel by mail.
+- One click on **Summon Companions** brings the whole group to you, wherever they are.
 
-### Kampf mit Plan
+### Combat with a plan
 
-- Rollen verteilen sich von selbst nach Talenten und Ausrüstung: Tank, Heiler, Schaden.
-- Die Begleiter lesen die echte Bedrohung des Servers, legen Ziele fest, unterbrechen Zauber und halten
-  Gegner mit Schaf, Kopfnuss oder Falle fest, ohne die Kontrolle versehentlich zu brechen.
-- Pulls werden geplant: Bereitschaftscheck, Pulls aus der Deckung, Patrouillen im Blick, Flächenschaden,
-  wenn er sich lohnt, und Rückzug, bevor alles kippt.
-- Heiler wählen Zauber und Rang nach dem Schaden, der wirklich ankommt, und nach dem Mana, das der Kampf
-  noch braucht. Nahkämpfer stehen im Rücken, Fernkämpfer verteilen sich.
-- Sie achten auf dich: Ein Tier, das du als Jäger zähmen willst, bleibt am Leben; als getarnter Schurke
-  bekommst du deinen Eröffnungsschlag; ein Lager, um das du einen Bogen machst, bleibt in Ruhe.
-- Begleiter-Tiere von Jägern und Hexenmeistern kämpfen mit, halten sich bei Pulls zurück und reisen mit.
+- Roles sort themselves out by talents and gear: tank, healer, damage.
+- Companions read the server's real threat, mark targets, interrupt spells and hold enemies with Polymorph,
+  Sap or traps without breaking the crowd control by accident.
+- Pulls are planned: ready check, pulls around a corner, patrols in view, area damage when it pays off, and a
+  retreat before everything falls apart.
+- Healers pick spell and rank by the damage that really comes in and by the mana the fight still needs.
+  Melee stand behind the target, ranged spread out.
+- They look out for you: a beast you want to tame as a hunter stays alive; as a stealthed rogue you get your
+  opener; a camp you sneak around stays undisturbed.
+- Hunter and warlock pets fight along, hold back on pulls and travel with the group.
 
 ### Dungeons
 
-- Der Tank führt die Gruppe auf vorberechneten Wegen zu den Bossen, öffnet Türen per Schlüssel, Hebel
-  oder Gespräch und fragt dich an Abzweigungen.
-- Durchgesehen sind Ragefire Chasm, The Deadmines, Wailing Caverns, Shadowfang Keep, Blackfathom Deeps,
-  The Stockade, Gnomeregan, Razorfen Kraul, Scarlet Monastery, Razorfen Downs, Zul'Farrak und Maraudon.
-- Eigene Taktiken für Bosse mit besonderen Mechaniken, etwa Edwin VanCleef, Mekgineer Thermaplugg,
-  Mograine und Whitemane, das Pyramiden-Ereignis in Zul'Farrak und Darkmaster Gandling.
+- The tank leads the group along precomputed paths to the bosses, opens doors by key, lever or
+  conversation, and asks you at forks.
+- Checked through: Ragefire Chasm, The Deadmines, Wailing Caverns, Shadowfang Keep, Blackfathom Deeps,
+  The Stockade, Gnomeregan, Razorfen Kraul, Scarlet Monastery, Razorfen Downs, Zul'Farrak and Maraudon.
+- Tactics of their own for bosses with special mechanics, such as Edwin VanCleef, Mekgineer Thermaplugg,
+  Mograine and Whitemane, the pyramid event in Zul'Farrak and Darkmaster Gandling.
 
 ### Quests
 
-- Teilst du eine Quest, nehmen die Begleiter sie an. Ist ihr Questlog voll, machen sie Platz und geben
-  dafür Quests ab, die du schon abgeschlossen hast.
-- Sie sammeln ihre Questgegenstände mit dir, auch einmalige Beute, stehlen als Schurken aus Taschen,
-  was ihre Quest verlangt, und begleiten dich bei Klassenquests.
-- Brichst du eine Quest ab, sagen dir die Begleiter, wer sie auch hat, und geben sie auf Wunsch mit ab.
+- Share a quest and your companions accept it. If their quest log is full, they make room by turning in
+  quests you have already completed.
+- They collect their quest items with you: quest drops fall for everyone in the group who needs them, or
+  for nobody. Rogues pick pockets for what their quest asks for, and companions follow you on class quests –
+  also at the matching quest giver of another capital.
+- The world map shows your companions' objectives with icons for kill, loot and use, and a "?" where a
+  companion can turn a quest in.
+- Abandon a quest and your companions tell you who else has it, and drop it too if you like.
 
-### Leben in der Welt
+### Life in the world
 
-- Helfer für alles, was allein mühsam ist: Bank, Auktionshaus (mit vollem Angebot), Reparatur, Post,
-  Flugpunkte, Lehrer für Klasse und Beruf, ein Handwerker und ein Plünderer.
-- Ein Laden gegen Gold, Berufe, die mit den Begleitern wachsen, und Vorräte, die sich selbst auffüllen:
-  Munition für Jäger, Essen und Wasser vom Magier.
-- Erfahrung, Gold und Erholung stellst du im Launcher ein.
+- Helpers for everything that is tedious alone: bank, auction house (fully stocked), repairs, mail, flight
+  points, class and profession trainers, a crafter and a looter.
+- A shop for gold, professions that grow with your companions, and supplies that refill themselves:
+  ammunition for hunters, food and water from the mage.
+- Experience, gold and rested rates are set in the launcher.
 
-### Im Client: das PartyBot-Addon
+### In the client: the PartyBot addon
 
-Ein eigenes Fenster für jeden Begleiter mit Ausrüstung, Taschen, Bank, Talenten und Quests, ein
-Gesprächsfenster mit Antworten zum Anklicken, eine Bedrohungsanzeige und Gruppenporträts.
+A window for each companion with gear, bags, bank, talents and quests, a conversation window with clickable
+answers, a threat meter and group portraits.
 
-- **Team-Taschen** neben deinen eigenen: Ab etwas Zuneigung darfst du in die Taschen deiner Begleiter
-  schauen, später auch Gegenstände verschieben. Ein Knopf ordnet ihre Taschen und fasst Stapel zusammen.
-- **Bessere Ausrüstung auf einen Blick:** Ein grüner Pfeil markiert Gegenstände in deinen Taschen, die für
-  deine Klasse und Rolle besser sind als das, was du trägst. Der Tooltip nennt den Gewinn, auch bei
-  Questbelohnungen, Beute und Links.
+- **Team bags** next to your own: with some affection you may look into your companions' bags, later move
+  items too. One button sorts their bags and merges stacks.
+- **Better gear at a glance:** a green arrow marks items in your bags that are better for your class and role
+  than what you wear. The tooltip names the gain, also for quest rewards, loot and links.
 
-### Der Launcher
+### The launcher
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/launcher-server.png" alt="Launcher, Seite Server: Datenbank, Login-Server, Weltserver, Proxy und Claude-Chat mit Zustand und Speicher"></td>
-    <td width="50%"><img src="docs/images/launcher-client.png" alt="Launcher, Seite Client: optimale Einstellungen, Proton-Version, GameMode, MangoHud und die Einstellungen des Spiels"></td>
+    <td width="50%"><img src="docs/images/launcher-server.png" alt="Launcher, Server page: database, login server, world server, proxy and Claude chat with state and memory"></td>
+    <td width="50%"><img src="docs/images/launcher-client.png" alt="Launcher, Client page: best settings, Proton version, GameMode, MangoHud and the game's settings"></td>
   </tr>
   <tr>
-    <td>Server, Datenbank und Proxy starten mit einem Klick; Zustand und Protokolle auf einen Blick.</td>
-    <td>Proton, GameMode und MangoHud wählen; „Optimale Einstellungen“ prüft deinen PC und schlägt passende Grafikwerte vor.</td>
+    <td>Server, database and proxy start with one click; state and logs at a glance.</td>
+    <td>Pick Proton, GameMode and MangoHud; "Best settings" looks at your PC and suggests fitting graphics values.</td>
   </tr>
   <tr>
-    <td><img src="docs/images/launcher-settings.png" alt="Launcher, Seite Einstellungen: Raten für Erfahrung, Gold und Erholung"></td>
-    <td><img src="docs/images/launcher-setup.png" alt="Launcher, Seite Einrichtung: Client-Ordner, Arctium, Server-Adresse, Addon, umu-run, Proton und Wine-Prefix geprüft"></td>
+    <td><img src="docs/images/launcher-settings.png" alt="Launcher, Settings page: rates for experience, gold and rest"></td>
+    <td><img src="docs/images/launcher-setup.png" alt="Launcher, Setup page: client folder, Arctium, server address, addon, umu-run, Proton and Wine prefix checked"></td>
   </tr>
   <tr>
-    <td>Raten für Erfahrung, Gold und Erholung und das Tempo der Begleiter.</td>
-    <td>Die Einrichtung prüft alles und repariert, was fehlt: Client, Addon, Kartendaten, Datenbank.</td>
+    <td>Rates for experience, gold and rest, and the pace of your companions.</td>
+    <td>Setup checks everything and repairs what is missing: client, addon, map data, database.</td>
   </tr>
 </table>
 
-Dazu Konten anlegen, Addons ein- und ausschalten, Kartendaten laden oder aus einem eigenen 1.12.1-Client
-erzeugen und Updates, die nur geänderte Teile laden und vorher deine Charaktere sichern.
+**Play** logs you straight in to your character list – no login screen, no password to type. On top of
+that: create accounts, switch addons on and off, load map data or make it from your own 1.12.1 client, and
+updates that download only the changed parts and back up your characters first. The launcher speaks English
+and German.
 
-## Was du brauchst
+## What you need
 
-- einen PC mit **Windows 10/11** oder **Linux**
-- den **WoW-Client 1.14.2** – den bringst du selbst mit
-- die **Kartendaten** für den Server – der Launcher hilft dir, sie zu bekommen
-- wer möchte: einen **Claude-Schlüssel**, damit deine Begleiter frei mit dir reden
+- a PC with **Windows 10/11** or **Linux**
+- the **WoW client 1.14.2** – you bring it yourself
+- the **map data** for the server – the launcher helps you get it
+- if you like: a **Claude key**, so your companions talk with you freely
 
-Alles andere bringt Emberkin mit.
+Emberkin brings everything else.
 
 ## Installation (Linux)
 
-**[Emberkin-x86_64.AppImage](https://github.com/madosa-dev/Emberkin/releases/latest/download/Emberkin-x86_64.AppImage)** herunterladen, ausführbar machen
-(Dateimanager: Eigenschaften → „Als Programm ausführen“, oder `chmod +x Emberkin-x86_64.AppImage`) und
-starten. Beim ersten Start richtet es Emberkin in `~/Games/Emberkin` ein – Launcher und Laufzeit (eigenes
-Python, eigene MariaDB, umu-launcher) stecken darin – und legt „Emberkin“ ins Startmenü. Danach kannst du
-das AppImage löschen oder weiter zum Starten benutzen. Es braucht FUSE, das fast jedes System mitbringt;
-fehlt es, startet `./Emberkin-x86_64.AppImage --appimage-extract-and-run` es ohne.
+Download **[Emberkin-x86_64.AppImage](https://github.com/madosa-dev/Emberkin/releases/latest/download/Emberkin-x86_64.AppImage)**, make it executable
+(file manager: Properties → "Allow executing file as program", or `chmod +x Emberkin-x86_64.AppImage`) and
+start it. On first start it sets up Emberkin in `~/Games/Emberkin` – launcher and runtime (its own Python,
+its own MariaDB, umu-launcher) are inside – and adds "Emberkin" to the start menu. Afterwards you can delete
+the AppImage or keep using it to start. It needs FUSE, which almost every system has; without it,
+`./Emberkin-x86_64.AppImage --appimage-extract-and-run` starts it anyway.
 
-Oder im Terminal:
+Or in a terminal:
 
 ```bash
 curl -fsSL https://github.com/madosa-dev/Emberkin/releases/latest/download/emberkin-install.sh | bash
 ```
 
-Das Skript lädt Launcher und Laufzeit aus dem neuesten Release, prüft die Prüfsummen und legt den
-Startmenü-Eintrag an. Beide Wege kommen ohne Systempakete und ohne sudo aus. Das Fenster nutzt GTK/WebKitGTK
-deines Systems, wo es sie gibt, sonst öffnet sich der Launcher im Browser. Anderer Ort als
-`~/Games/Emberkin`: `EMBERKIN_HOME=/pfad` davor setzen.
+The script downloads launcher and runtime from the newest release, verifies the checksums and adds the
+start menu entry. Neither way needs system packages or sudo. The window uses your system's GTK/WebKitGTK
+where available; otherwise the launcher opens in your browser. For another place than `~/Games/Emberkin`,
+put `EMBERKIN_HOME=/path` in front.
 
-Danach führt dich der Launcher auf der Seite **Einrichtung** durch den Rest:
+Then the launcher guides you through the rest on its **Setup** page:
 
-1. **Herunterladen und einrichten** – Server, Proxy, Addon und eine eigene Datenbank (ein, zwei Minuten)
-2. **Kartendaten** – ein Paket laden oder aus deinem 1.12.1-Client erzeugen (etwa eine Stunde)
-3. **Client-Ordner** wählen – Server-Adresse, Addon und den Arctium-Launcher richtet der Launcher selbst ein
-4. **Konto** anlegen (Seite „Konten“) und als Spielkonto wählen
+1. **Download and set up** – server, proxy, addon and a database of its own (a minute or two)
+2. **Map data** – download a package or make it from your 1.12.1 client (about an hour)
+3. Choose your **client folder** – the launcher sets up the server address, the addon and the Arctium launcher itself
+4. Create an **account** ("Accounts" page) and choose it as your game account
 
-Dann **Spielen**. Updates holst du später unter Einrichtung → Updates.
+Then hit **Play**. Later updates come under Setup → Updates.
 
 ## Installation (Windows)
 
-**[Emberkin-Setup.exe](https://github.com/madosa-dev/Emberkin/releases/latest/download/Emberkin-Setup.exe)** herunterladen und starten. Das Setup lädt den Launcher
-und seine Laufzeit (eigenes Python, eigene MariaDB) aus dem neuesten Release, prüft die Prüfsummen und legt
-„Emberkin“ ins Startmenü und auf Wunsch auf den Desktop – ohne Administratorrechte, nach
-`%USERPROFILE%\Games\Emberkin` oder in einen Ordner deiner Wahl. Der Launcher öffnet sich als eigenes Fenster
-in Microsoft Edge (gehört zu Windows). Danach geht es wie unter Linux auf der Seite **Einrichtung** weiter.
+Download and start **[Emberkin-Setup.exe](https://github.com/madosa-dev/Emberkin/releases/latest/download/Emberkin-Setup.exe)**. The setup downloads the launcher
+and its runtime (its own Python, its own MariaDB) from the newest release, verifies the checksums and adds
+"Emberkin" to the start menu and, if you like, to the desktop – without administrator rights, into
+`%USERPROFILE%\Games\Emberkin` or a folder of your choice. The launcher opens as a window of its own in
+Microsoft Edge (part of Windows). From there it continues as on Linux, on the **Setup** page.
 
-Das Setup ist nicht signiert, deshalb warnt Windows beim ersten Start („Der Computer wurde durch Windows
-geschützt“): **Weitere Informationen → Trotzdem ausführen**. Entfernen geht unter Einstellungen → Apps →
-Emberkin; deine Charaktere bleiben dabei erhalten, wenn du es nicht anders wählst.
+The setup is not signed, so Windows warns on first start ("Windows protected your PC"):
+**More info → Run anyway**. To remove it, go to Settings → Apps → Emberkin; your characters stay unless you
+choose otherwise.
 
-Oder in einer PowerShell (Startmenü → „PowerShell“):
+Or in PowerShell (start menu → "PowerShell"):
 
 ```powershell
 irm https://github.com/madosa-dev/Emberkin/releases/latest/download/emberkin-install.ps1 | iex
@@ -172,71 +177,72 @@ irm https://github.com/madosa-dev/Emberkin/releases/latest/download/emberkin-ins
 
 ## Releases
 
-Unter [Releases](../../releases) liegt je Version eine Reihe von Dateien. Von Hand brauchst du nur eine:
-`Emberkin-Setup.exe` unter Windows, `Emberkin-x86_64.AppImage` unter Linux (oder den Befehl oben). Alles
-andere holen Setup, AppImage und Launcher selbst.
+Under [Releases](../../releases) every version comes with a set of files. By hand you need only one:
+`Emberkin-Setup.exe` on Windows, `Emberkin-x86_64.AppImage` on Linux (or the command above). Setup,
+AppImage and launcher fetch everything else themselves. Each release page tells what is new.
 
-| Datei | Inhalt | Wer sie lädt |
+| File | Content | Who downloads it |
 |---|---|---|
-| `Emberkin-Setup.exe`, `Emberkin-x86_64.AppImage` | die Installation für einen neuen Windows- bzw. Linux-PC | du, einmal (siehe oben) |
-| `emberkin-install.ps1`, `emberkin-install.sh` | dasselbe als Skript, für die Befehle oben | der Befehl |
-| `manifest.json` | Version und Prüfsummen aller Dateien | Setup, Skripte und Launcher |
-| `launcher.tar.gz` | der Launcher (für beide Systeme derselbe) | Setup und Skripte, bei Updates der Launcher |
-| `runtime-linux-x64.tar.gz`, `runtime-windows-x64.tar.gz` | seine Laufzeit: Python mit pymysql und anthropic, MariaDB; unter Linux umu-launcher | Setup und Skripte (im AppImage steckt sie schon), unter Linux bei Updates der Launcher |
-| `server-linux-x64.tar.gz`, `server-windows-x64.tar.gz` | Welt- und Login-Server, Extraktoren für die Kartendaten | Launcher |
-| `proxy-linux-x64.tar.gz`, `proxy-windows-x64.tar.gz` | übersetzt zwischen dem 1.14.2-Client und dem 1.12-Server | Launcher |
-| `addon.tar.gz` | das PartyBot-Addon für den Client | Launcher |
-| `arctium-win-x64.tar.gz` | der Arctium WoW Launcher, aus Arctiums MIT-Quellcode gebaut, mit Lizenz | Launcher, wenn er im Client-Ordner fehlt |
-| `sql.tar.gz`, `worlddb.sql.gz` | Datenbank-Änderungen und die Welt-Datenbank für eine Neuinstallation | Launcher |
-| `source-….tar.gz` | der Quellcode dieses Stands (GPL): Server, Proxy und Addon | wer ihn lesen möchte |
+| `Emberkin-Setup.exe`, `Emberkin-x86_64.AppImage` | the installation for a new Windows or Linux PC | you, once (see above) |
+| `emberkin-install.ps1`, `emberkin-install.sh` | the same as a script, for the commands above | the command |
+| `manifest.json` | version and checksums of all files | setup, scripts and launcher |
+| `launcher.tar.gz` | the launcher (the same for both systems) | setup and scripts, the launcher on updates |
+| `runtime-linux-x64.tar.gz`, `runtime-windows-x64.tar.gz` | its runtime: Python with pymysql and anthropic, MariaDB; on Linux umu-launcher | setup and scripts (the AppImage already has it), the launcher on Linux updates |
+| `server-linux-x64.tar.gz`, `server-windows-x64.tar.gz` | world and login server, extractors for the map data | launcher |
+| `proxy-linux-x64.tar.gz`, `proxy-windows-x64.tar.gz` | translates between the 1.14.2 client and the 1.12 server | launcher |
+| `addon.tar.gz` | the PartyBot addon for the client | launcher |
+| `arctium-win-x64.tar.gz` | the Arctium WoW Launcher, built from Arctium's MIT source, with license | launcher, when it is missing in the client folder |
+| `sql.tar.gz`, `worlddb.sql.gz` | database changes and the world database for a new installation | launcher |
+| `source-….tar.gz` | the source code of this state (GPL): server, proxy and addon | whoever wants to read it |
 
-„Source code (zip/tar.gz)“ hängt GitHub an jedes Release selbst an. Es enthält nur diese Seite, nicht das Spiel.
+GitHub attaches "Source code (zip/tar.gz)" to every release by itself. It holds only this page, not the game.
 
-Der Launcher lädt bei einem Update nur die Teile, die sich geändert haben, sichert vorher deine
-Charaktere und spielt Datenbank-Änderungen selbst ein.
+On an update the launcher downloads only the parts that changed, backs up your characters first and applies
+database changes itself.
 
-## Herkunft und Dank
+## Credits
 
-Emberkin steht auf den Schultern anderer Projekte – danke an alle, die daran gearbeitet haben.
+Emberkin stands on the shoulders of other projects – thanks to everyone who worked on them.
 
-**Der Code, aus dem Emberkin gebaut ist**
+**The code Emberkin is built from**
 
-| Projekt | Was es beiträgt | Lizenz |
+| Project | What it contributes | License |
 |---|---|---|
-| [vMaNGOS](https://github.com/vmangos/core) | der Vanilla-Server (1.12), die Grundlage von allem | GPL-2.0 |
-| EternityCore von papercranedev-steve ([öffentlicher Stand](https://github.com/Garebearius/EternityCore)) | der Einzelspieler-Fork von vMaNGOS mit den KI-Begleitern (PartyBots), auf dem Emberkin aufbaut | GPL-2.0 |
-| PartyBot von papercranedev-steve | das Begleiter-Addon für den 1.14.2-Client | – |
-| [HermesProxy](https://github.com/WowLegacyCore/HermesProxy) | übersetzt zwischen dem modernen Client und dem alten Server | GPL-3.0 |
-| [HermesProxy von Xian55](https://github.com/Xian55/HermesProxy) und EternalProxy von papercranedev-steve | die Weiterentwicklung des Proxys, auf der Emberkins Proxy beruht | GPL-3.0 |
+| [vMaNGOS](https://github.com/vmangos/core) | the vanilla server (1.12), the foundation of everything | GPL-2.0 |
+| EternityCore by papercranedev-steve ([public state](https://github.com/Garebearius/EternityCore)) | the single-player fork of vMaNGOS with the AI companions (PartyBots) that Emberkin builds on | GPL-2.0 |
+| PartyBot by papercranedev-steve | the companion addon for the 1.14.2 client | – |
+| [HermesProxy](https://github.com/WowLegacyCore/HermesProxy) | translates between the modern client and the old server | GPL-3.0 |
+| [HermesProxy by Xian55](https://github.com/Xian55/HermesProxy) and EternalProxy by papercranedev-steve | the further development of the proxy that Emberkin's proxy is based on | GPL-3.0 |
 
-Emberkins eigene Arbeit an diesen drei Teilen liegt in eigenen Repositories (Server, Addon, Proxy);
-jedes Release enthält ihren vollständigen Quellcode auf genau seinem Stand (`source-*.tar.gz`).
+Emberkin's own work on these three parts lives in repositories of its own (server, addon, proxy); every
+release contains their complete source code at exactly its state (`source-*.tar.gz`).
 
-**Werkzeuge, die Emberkin benutzt** (nicht enthalten)
+**Tools Emberkin uses** (not included)
 
-- [Arctium WoW Launcher](https://arctium.io) – verbindet den Client mit eigenen Servern. Emberkin baut ihn aus Arctiums
-  letztem MIT-Quellcode (`third_party/arctium-wow-launcher`, Herkunft und Änderungen in `EMBERKIN.md`) und legt ihn
-  auf Wunsch in den Client-Ordner; Arctium selbst unterstützt diese Fassung nicht
-- [Proton](https://github.com/ValveSoftware/Proton) bzw. [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom) –
-  startet den Windows-Client unter Linux; umu-launcher lädt es beim ersten Spielstart selbst
-- [Claude](https://www.anthropic.com/claude) von Anthropic – lässt die Begleiter auf Wunsch frei antworten
-  (eigener Zugang nötig)
+- [Arctium WoW Launcher](https://arctium.io) – connects the client to custom servers. Emberkin builds it from Arctium's
+  last MIT source (`third_party/arctium-wow-launcher`, origin and changes in `EMBERKIN.md`) and puts it into the
+  client folder on request; Arctium itself does not support this version
+- [Proton](https://github.com/ValveSoftware/Proton) or [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom) –
+  runs the Windows client on Linux; umu-launcher downloads it by itself on the first game start
+- [Claude](https://www.anthropic.com/claude) by Anthropic – lets companions answer freely if you like
+  (your own access needed)
 
-**Mitgeliefert** (unverändert, mit ihren Lizenzen)
+**Shipped** (unchanged, with their licenses)
 
-| Was | Wofür | Lizenz | Quellcode |
+| What | For | License | Source |
 |---|---|---|---|
-| CPython 3.13 aus [python-build-standalone](https://github.com/astral-sh/python-build-standalone) mit [PyMySQL](https://github.com/PyMySQL/PyMySQL) und dem [Anthropic-SDK](https://github.com/anthropics/anthropic-sdk-python) | Launcher (Laufzeit) | PSF; PyMySQL und SDK MIT | [cpython](https://github.com/python/cpython) |
-| [MariaDB Server](https://mariadb.org) 11.8 | die Datenbank (Laufzeit) | GPL-2.0 | [mariadb/server](https://github.com/MariaDB/server) |
-| [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) 1.4 | startet den Client mit Proton (Laufzeit) | GPL-3.0 | [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) |
-| [MariaDB Connector/C](https://github.com/mariadb-corporation/mariadb-connector-c), [OpenSSL 3](https://www.openssl.org), [zlib](https://zlib.net) und libstdc++ aus Ubuntu 24.04 | Bibliotheken des Servers | LGPL-2.1, Apache-2.0, zlib, GPL mit Laufzeit-Ausnahme | [Ubuntu-Pakete](https://packages.ubuntu.com/noble/) |
-| [.NET-Laufzeit](https://github.com/dotnet/runtime) | im Proxy enthalten | MIT | [dotnet/runtime](https://github.com/dotnet/runtime) |
-| [URW++ Core 35 Fonts](https://github.com/ArtifexSoftware/urw-base35-fonts): URW Bookman und P052 | Schrift des Launchers | AGPL-3.0 mit Font-Ausnahme | [urw-base35-fonts](https://github.com/ArtifexSoftware/urw-base35-fonts) |
+| CPython 3.13 from [python-build-standalone](https://github.com/astral-sh/python-build-standalone) with [PyMySQL](https://github.com/PyMySQL/PyMySQL) and the [Anthropic SDK](https://github.com/anthropics/anthropic-sdk-python) | launcher (runtime) | PSF; PyMySQL and SDK MIT | [cpython](https://github.com/python/cpython) |
+| [MariaDB Server](https://mariadb.org) 11.8 | the database (runtime) | GPL-2.0 | [mariadb/server](https://github.com/MariaDB/server) |
+| [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) 1.4 | starts the client with Proton (runtime) | GPL-3.0 | [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) |
+| [MariaDB Connector/C](https://github.com/mariadb-corporation/mariadb-connector-c), [OpenSSL 3](https://www.openssl.org), [zlib](https://zlib.net) and libstdc++ from Ubuntu 24.04 | the server's libraries | LGPL-2.1, Apache-2.0, zlib, GPL with runtime exception | [Ubuntu packages](https://packages.ubuntu.com/noble/) |
+| [.NET runtime](https://github.com/dotnet/runtime) | included in the proxy | MIT | [dotnet/runtime](https://github.com/dotnet/runtime) |
+| [Noto Sans](https://github.com/notofonts/latin-greek-cyrillic) | the launcher's text font (subset to Latin) | OFL-1.1 | [notofonts](https://github.com/notofonts/latin-greek-cyrillic) |
+| [URW++ Core 35 Fonts](https://github.com/ArtifexSoftware/urw-base35-fonts): URW Bookman and P052 | the launcher's headings and tagline | AGPL-3.0 with font exception | [urw-base35-fonts](https://github.com/ArtifexSoftware/urw-base35-fonts) |
 
-Welche Versionen genau in einem Release stecken, steht in seiner `manifest.json` und in `runtime/NOTICE`.
+Which versions exactly a release contains is listed in its `manifest.json` and in `runtime/NOTICE`.
 
-## Lizenz
+## License
 
-Server und Proxy stehen wie ihre Vorlagen unter GPL-2.0 bzw. GPL-3.0; der Quellcode jedes Releases liegt
-dem Release bei. World of Warcraft ist eine Marke von Blizzard Entertainment. Emberkin steht in
-keiner Verbindung zu Blizzard und enthält keine Spieldateien.
+Server and proxy are, like their originals, under GPL-2.0 and GPL-3.0; each release comes with its source
+code. World of Warcraft is a trademark of Blizzard Entertainment. Emberkin is not affiliated with Blizzard
+and contains no game files.

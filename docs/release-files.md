@@ -1,19 +1,20 @@
-**Welche Datei brauche ich?** Nur eine: `Emberkin-Setup.exe` unter Windows, `Emberkin-x86_64.AppImage`
-unter Linux – oder einen der Befehle oben. Alle anderen Dateien holen Setup, AppImage und Launcher selbst,
-bei Updates nur die geänderten.
+**Which file do I need?** Just one: `Emberkin-Setup.exe` on Windows, `Emberkin-x86_64.AppImage` on
+Linux – or one of the commands above. Setup, AppImage and launcher fetch all other files themselves, and on
+updates only the changed ones.
 
 <details>
-<summary>Was die Dateien unten sind</summary>
+<summary>What the files below are</summary>
 
-| Datei | Inhalt | Wer sie lädt |
+| File | Content | Who downloads it |
 |---|---|---|
-| `Emberkin-Setup.exe`, `Emberkin-x86_64.AppImage` | die Installation für einen neuen Windows- bzw. Linux-PC | du, einmal |
-| `emberkin-install.ps1`, `emberkin-install.sh` | dasselbe als Skript (die Befehle oben; die `.ps1` auch per Rechtsklick → „Mit PowerShell ausführen“) | der Befehl |
-| `manifest.json` | Version und Prüfsummen aller Teile | Installer und Launcher |
-| `launcher.tar.gz`, `runtime-linux-x64.tar.gz` / `runtime-windows-x64.tar.gz` | der Launcher und seine Laufzeit (Python, MariaDB; unter Linux umu-launcher) | Installer, bei Updates der Launcher |
-| `server-…-x64.tar.gz`, `proxy-…-x64.tar.gz`, `addon.tar.gz` | Server, Proxy (je für Linux und Windows) und das PartyBot-Addon | Launcher |
-| `sql.tar.gz`, `worlddb.sql.gz` | Datenbank-Änderungen und die Welt-Datenbank | Launcher |
-| `source-….tar.gz` | der Quellcode dieses Stands (GPL) | wer ihn lesen möchte |
-| „Source code (zip/tar.gz)“ | hängt GitHub selbst an: nur README und Werkzeuge dieser Seite, nicht das Spiel | niemand |
+| `Emberkin-Setup.exe`, `Emberkin-x86_64.AppImage` | the installation for a new Windows or Linux PC | you, once |
+| `emberkin-install.ps1`, `emberkin-install.sh` | the same as a script (the commands above; the `.ps1` also via right-click → "Run with PowerShell") | the command |
+| `manifest.json` | version and checksums of all parts | installers and launcher |
+| `launcher.tar.gz`, `runtime-linux-x64.tar.gz` / `runtime-windows-x64.tar.gz` | the launcher and its runtime (Python, MariaDB; on Linux umu-launcher) | installers, the launcher on updates |
+| `server-…-x64.tar.gz`, `proxy-…-x64.tar.gz`, `addon.tar.gz` | server, proxy (each for Linux and Windows) and the PartyBot addon | launcher |
+| `arctium-win-x64.tar.gz` | the Arctium WoW Launcher, built from Arctium's MIT source | launcher |
+| `sql.tar.gz`, `worlddb.sql.gz` | database changes and the world database | launcher |
+| `source-….tar.gz` | the source code of this state (GPL) | whoever wants to read it |
+| "Source code (zip/tar.gz)" | attached by GitHub itself: only the README and tools of this page, not the game | nobody |
 
 </details>

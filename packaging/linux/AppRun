@@ -33,17 +33,17 @@ installed() {
 }
 
 if ! installed; then
-  tell info "Emberkin wird in $DEST eingerichtet …"
+  tell info "Setting up Emberkin in $DEST ..."
   mkdir -p "$(dirname "$LOG")"
   if ! EMBERKIN_RELEASE_DIR="$HERE/release" EMBERKIN_HOME="$DEST" EMBERKIN_NO_START=1 \
        bash "$HERE/release/emberkin-install.sh" >"$LOG" 2>&1; then
     # the installer's own reason (its line with ✗), without the colours
     why="$(sed 's/\x1b\[[0-9;]*m//g' "$LOG" | sed -n 's/^✗ //p' | tail -1)"
-    tell error "Emberkin ließ sich nicht einrichten.${why:+
+    tell error "Emberkin could not be set up.${why:+
 
 $why}
 
-Einzelheiten: $LOG"
+Details: $LOG"
     exit 1
   fi
 fi

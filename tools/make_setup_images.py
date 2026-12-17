@@ -81,7 +81,7 @@ def wizard(w, h, font_path):
     box = draw.textbbox((0, 0), text, font=font)
     draw.text(((w - (box[2] - box[0])) / 2 - box[0], cy + size * 0.55), text, font=font, fill=BONE)
     sub = ImageFont.truetype(font_path.replace("Demi", "LightItalic"), round(11 * s))
-    line = "Solo durch die alte Welt"
+    line = "Solo in the old world"
     box = draw.textbbox((0, 0), line, font=sub)
     draw.text(((w - (box[2] - box[0])) / 2 - box[0], cy + size * 0.55 + 33 * s), line, font=sub, fill=ASH)
     return img

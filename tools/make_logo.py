@@ -169,7 +169,7 @@ def wordmark(display, size, x, baseline):
 def banner(display, text_face, w=960, h=300):
     icon_size = 168
     word_size = 104
-    tag = "Solo durch die alte Welt – mit Begleitern, die mitdenken."
+    tag = "Solo in the old world – with companions who think for themselves."
     tag_size = 25
     _, word_w = wordmark(display, word_size, 0, 0)
     tag_w = text_face.width(tag, tag_size)
@@ -178,8 +178,8 @@ def banner(display, text_face, w=960, h=300):
     tx = x0 + icon_size + 34
     word_svg, _ = wordmark(display, word_size, tx, 158)
     tag_d = text_face.path(tag, tag_size, tx + 4, 206)
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" aria-label="Emberkin – Solo durch die alte Welt">
-  <title>Emberkin – Solo durch die alte Welt, mit Begleitern, die mitdenken</title>{STYLE}
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" aria-label="Emberkin – Solo in the old world">
+  <title>Emberkin – Solo in the old world, with companions who think for themselves</title>{STYLE}
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{NIGHT}"/><stop offset="0.7" stop-color="{NIGHT2}"/><stop offset="1" stop-color="{DUSK}"/></linearGradient>
     <radialGradient id="warm" cx="{(x0 + icon_size / 2) / w:.3f}" cy="0.78" r="0.42"><stop offset="0" stop-color="{EMBER}" stop-opacity="0.16"/><stop offset="1" stop-color="{EMBER}" stop-opacity="0"/></radialGradient>
