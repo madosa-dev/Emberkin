@@ -34,6 +34,8 @@ jedes Release bringt den Quellcode genau seines Stands mit (siehe Lizenz).
 - Sie reden mit dir im Gruppenchat und im Flüstern. Sie kennen ihre Ausrüstung, Taschen, ihr Gold und
   ihre Quests samt Fortschritt und antworten mit anklickbaren Gegenstands-Links. Mit einem eigenen Zugang
   zu Claude antworten sie frei statt mit festen Sätzen.
+- Kurze Ansagen im Gruppenchat oder Flüstern führen sie sofort aus, auch ohne Claude: „bleib“, „folge“,
+  „komm her“, „verlass die Gruppe für 30 Minuten“, „teil mir die Quest …“ oder „handel mich an“.
 - Sie melden sich von selbst: wenn ein Kampf eng wird, wenn ihnen deine neue Rüstung gefällt, wenn das
   Geld für den Flug nicht reicht.
 - Während du offline bist, üben sie ihren Beruf oder sammeln in der Wildnis. Einmal am Spieltag schicken
@@ -80,7 +82,13 @@ jedes Release bringt den Quellcode genau seines Stands mit (siehe Lizenz).
 ### Im Client: das PartyBot-Addon
 
 Ein eigenes Fenster für jeden Begleiter mit Ausrüstung, Taschen, Bank, Talenten und Quests, ein
-Gesprächsfenster mit Antworten zum Anklicken, Team-Taschen, eine Bedrohungsanzeige und Gruppenporträts.
+Gesprächsfenster mit Antworten zum Anklicken, eine Bedrohungsanzeige und Gruppenporträts.
+
+- **Team-Taschen** neben deinen eigenen: Ab etwas Zuneigung darfst du in die Taschen deiner Begleiter
+  schauen, später auch Gegenstände verschieben. Ein Knopf ordnet ihre Taschen und fasst Stapel zusammen.
+- **Bessere Ausrüstung auf einen Blick:** Ein grüner Pfeil markiert Gegenstände in deinen Taschen, die für
+  deine Klasse und Rolle besser sind als das, was du trägst. Der Tooltip nennt den Gewinn, auch bei
+  Questbelohnungen, Beute und Links.
 
 ### Der Launcher
 
