@@ -8,7 +8,7 @@ Dungeons, reden mit dir und warten am Lagerfeuer, wenn du offline bist. Ein eige
 Server, Datenbank, Updates und den Spielstart.
 
 <p align="center">
-  <img src="docs/images/launcher-home.png" alt="Der Emberkin-Launcher: Bloodbane und Shadowshield warten am Lagerfeuer" width="100%">
+  <img src="docs/images/launcher-home.png" alt="Der Emberkin-Launcher: Shadowshield, Bloodbane und Gromarash warten am Lagerfeuer" width="100%">
 </p>
 
 **Herunterladen:** Windows 10/11 → **[Emberkin-Setup.exe](https://github.com/madosa-dev/Emberkin/releases/latest/download/Emberkin-Setup.exe)**, Linux →
@@ -103,7 +103,7 @@ Gesprächsfenster mit Antworten zum Anklicken, eine Bedrohungsanzeige und Gruppe
   </tr>
   <tr>
     <td><img src="docs/images/launcher-settings.png" alt="Launcher, Seite Einstellungen: Raten für Erfahrung, Gold und Erholung"></td>
-    <td><img src="docs/images/launcher-setup.png" alt="Launcher, Seite Einrichtung: Client-Ordner, Arctium, Server-Adresse, Addon, Proton und Wine-Prefix geprüft"></td>
+    <td><img src="docs/images/launcher-setup.png" alt="Launcher, Seite Einrichtung: Client-Ordner, Arctium, Server-Adresse, Addon, umu-run, Proton und Wine-Prefix geprüft"></td>
   </tr>
   <tr>
     <td>Raten für Erfahrung, Gold und Erholung und das Tempo der Begleiter.</td>

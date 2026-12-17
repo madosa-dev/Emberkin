@@ -29,5 +29,5 @@ irm https://github.com/madosa-dev/Emberkin/releases/latest/download/emberkin-ins
 Schon installiert? Der Launcher holt dieses Update unter **Einrichtung → Updates**.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/madosa-dev/Emberkin/main/docs/images/launcher-home.png" alt="Der Emberkin-Launcher: Bloodbane und Shadowshield warten am Lagerfeuer" width="100%">
+  <img src="https://raw.githubusercontent.com/madosa-dev/Emberkin/main/docs/images/launcher-home.png" alt="Der Emberkin-Launcher: Shadowshield, Bloodbane und Gromarash warten am Lagerfeuer" width="100%">
 </p>
