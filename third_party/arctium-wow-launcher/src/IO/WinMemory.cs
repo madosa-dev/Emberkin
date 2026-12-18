@@ -144,7 +144,7 @@ class WinMemory
 
             Console.WriteLine($"[{patchName}] No result found.");
             Console.WriteLine("Press any key to exit...");
-            Console.ReadKey();
+            WaitForKey();
 
             Launcher.CancellationTokenSource.Cancel();
         }
@@ -199,7 +199,7 @@ class WinMemory
             Console.WriteLine($"[{patchName}] No result found.");
             Console.ResetColor();
             Console.WriteLine("Press any key to exit...");
-            Console.ReadKey();
+            WaitForKey();
 
             Launcher.CancellationTokenSource.Cancel();
 
@@ -357,5 +357,18 @@ class WinMemory
     public static bool IsUnconditionalJump(byte[] instructions, int startIndex = 0)
     {
         return instructions[startIndex] == 0xE9 || instructions[startIndex] == 0xEB;
+    }
+
+    // Emberkin: the build is a window program (no console, EMBERKIN.md 5): there is no key to wait for.
+    static void WaitForKey()
+    {
+        try
+        {
+            if (!Console.IsInputRedirected)
+                Console.ReadKey();
+        }
+        catch (InvalidOperationException)
+        {
+        }
     }
 }

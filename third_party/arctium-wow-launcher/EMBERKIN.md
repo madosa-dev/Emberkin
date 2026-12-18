@@ -23,8 +23,11 @@ state as uploaded to https://github.com/Worlgun/WoW-Launcher (commit d3bf9caed8c
    client with `-launcherlogin`: the Emberkin launcher logs the player in with a one-time token, the client goes
    straight to the character list. Without the option the values are removed. The program carries the text
    `EMBERKIN-LAUNCHER-LOGIN-1`, by which the Emberkin launcher tells this build from older ones.
+5. `src/IO/WinMemory.cs` (2026-12-18): the two "Press any key to exit" waits only wait when there is a console.
+   The release workflow builds the configuration `ReleaseSilentMode` (already in the project: `OutputType`
+   `WinExe`), so no terminal window opens next to the game, under Windows nor under Wine/Proton.
 
-The release workflow builds it (Native AOT, win-x64, job `arctium`) into `arctium-win-x64.tar.gz`: the program
+The release workflow builds it (Native AOT, win-x64, configuration `ReleaseSilentMode`, job `arctium`) into `arctium-win-x64.tar.gz`: the program
 and this license. The Emberkin launcher puts it into the client folder on request (page "Einrichtung"), only
 when none is there. This is not Arctium's product and Arctium does not support it; their current launcher is at
 https://arctium.io.

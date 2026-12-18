@@ -331,10 +331,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
-      - name: Build (Native AOT, win-x64)
+      - name: Build (Native AOT, win-x64, a window program: no terminal next to the game)
         shell: pwsh
         run: |
-          dotnet publish third_party/arctium-wow-launcher/src/Arctium.WoW.Launcher.csproj -c Release -p:Platform=x64 -o out --nologo
+          dotnet publish third_party/arctium-wow-launcher/src/Arctium.WoW.Launcher.csproj -c ReleaseSilentMode -p:Platform=x64 -o out --nologo
           if (-not (Test-Path "out/Arctium WoW Launcher.exe")) { Get-ChildItem out; throw "no program built" }
           Get-Item "out/Arctium WoW Launcher.exe" | Select-Object Name, Length
       - name: It starts (options page) and is not the discontinued one
