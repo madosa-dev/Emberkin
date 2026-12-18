@@ -374,7 +374,8 @@ jobs:
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          choco upgrade innosetup -y --no-progress | Out-Host      # 6.3 or newer (x64compatible)
+          # a fixed version (audit 2026-12-18): the same setup from the same sources; 6.3 or newer for x64compatible
+          choco install innosetup --version 6.7.1 --allow-downgrade -y --no-progress | Out-Host
           (Get-Item $iscc).VersionInfo.ProductVersion
           "ISCC=$iscc" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Build Emberkin-Setup.exe
