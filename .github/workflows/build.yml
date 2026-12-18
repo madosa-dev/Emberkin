@@ -41,7 +41,9 @@ jobs:
     if: inputs.parts == 'all' || contains(format(',{0},', inputs.parts), ',runtime,')
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
       - name: Build the runtime
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -68,7 +70,7 @@ jobs:
           EOF
           "$R/mariadb/bin/mariadb-admin" --socket=db/run/m.sock -uroot shutdown
           "$R/python/bin/python3" "$R/umu/umu-run" --help | head -5 || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: runtime-linux-x64
           path: dist/
@@ -83,8 +85,9 @@ jobs:
         env:
           TOKEN: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
         run: '[ -n "$TOKEN" ] || { echo "::error::The secret EMBERKIN_SOURCE_TOKEN is missing"; exit 1; }'
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
+          persist-credentials: false
           repository: madosa-dev/EternityCore
           ref: ${{ inputs.server_ref }}
           token: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
@@ -109,7 +112,7 @@ jobs:
           [ "$(printf '%s\n2.35\n' "$need" | sort -V | tail -1)" = "2.35" ] || { echo "::error::The server needs glibc $need (> 2.35)"; exit 1; }
       - name: Package
         run: python3 EternityCore/contrib/release/build_release.py --component server --server-stage stage/server --out dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: server-linux-x64
           path: dist/
@@ -122,26 +125,28 @@ jobs:
         env:
           TOKEN: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
         run: '[ -n "$TOKEN" ] || { echo "::error::The secret EMBERKIN_SOURCE_TOKEN is missing"; exit 1; }'
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
+          persist-credentials: false
           repository: madosa-dev/EternityCore
           ref: ${{ inputs.server_ref }}
           token: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
           path: EternityCore
           sparse-checkout: contrib/release
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
+          persist-credentials: false
           repository: madosa-dev/EternalProxy
           ref: ${{ inputs.proxy_ref }}
           token: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
           path: EternalProxy
           fetch-depth: 0
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9  # v4
         with:
           dotnet-version: "11.0.x"
       - name: Build and package the proxy
         run: python3 EternityCore/contrib/release/build_release.py --component proxy --proxy-repo EternalProxy --out dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: proxy-linux-x64
           path: dist/
@@ -155,13 +160,14 @@ jobs:
         env:
           TOKEN: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
         run: '[ -n "$TOKEN" ] || { echo "::error::The secret EMBERKIN_SOURCE_TOKEN is missing"; exit 1; }'
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
+          persist-credentials: false
           repository: madosa-dev/EternityCore
           ref: ${{ inputs.server_ref }}
           token: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
           path: EternityCore
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.13"
       - name: MariaDB's client (include/mysql, libmariadb), checked against mariadb.org's sha256
@@ -234,17 +240,17 @@ jobs:
       - name: Package
         if: steps.build.outcome == 'success'
         run: python EternityCore/contrib/release/build_release.py --component server-windows --server-stage stage/server --out dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: steps.build.outcome == 'success'
         with:
           name: server-windows-x64
           path: dist/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: steps.build.outcome == 'success'
         with:
           name: server-windows-x64-symbols
           path: symbols/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()
         with:
           name: server-windows-x64-build-log
@@ -265,26 +271,28 @@ jobs:
         env:
           TOKEN: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
         run: '[ -n "$TOKEN" ] || { echo "::error::The secret EMBERKIN_SOURCE_TOKEN is missing"; exit 1; }'
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
+          persist-credentials: false
           repository: madosa-dev/EternityCore
           ref: ${{ inputs.server_ref }}
           token: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
           path: EternityCore
           sparse-checkout: contrib/release
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
+          persist-credentials: false
           repository: madosa-dev/EternalProxy
           ref: ${{ inputs.proxy_ref }}
           token: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
           path: EternalProxy
           fetch-depth: 0
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9  # v4
         with:
           dotnet-version: "11.0.x"
       - name: Build and package the proxy for Windows
         run: python3 EternityCore/contrib/release/build_release.py --component proxy-windows --proxy-repo EternalProxy --out dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: proxy-windows-x64
           path: dist/
@@ -293,8 +301,10 @@ jobs:
     if: inputs.parts == 'all' || contains(format(',{0},', inputs.parts), ',windows,') || contains(format(',{0},', inputs.parts), ',runtime-windows,')
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.13"
       - name: Build the runtime
@@ -316,7 +326,7 @@ jobs:
           & "$R\python\python.exe" -c "import pymysql; c = pymysql.connect(host='127.0.0.1', port=3399, user='root', password='try-only'); cur = c.cursor(); cur.execute('SELECT VERSION()'); print('connected:', cur.fetchone()[0])"
           & "$R\mariadb\bin\mariadb-admin.exe" -h 127.0.0.1 -P 3399 -u root -ptry-only shutdown
           $p.WaitForExit(30000) | Out-Null
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: runtime-windows-x64
           path: dist/
@@ -327,8 +337,10 @@ jobs:
     if: inputs.parts == 'all' || contains(format(',{0},', inputs.parts), ',arctium,')
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9  # v4
         with:
           dotnet-version: "8.0.x"
       - name: "Build (Native AOT, win-x64, a window program: no terminal next to the game)"
@@ -346,7 +358,7 @@ jobs:
           if ($out -match "DISCONTINUED") { throw "the discontinued build" }
       - name: Package
         run: python tools/package_arctium.py --exe "out/Arctium WoW Launcher.exe" --out dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: arctium-win-x64
           path: dist/
@@ -355,7 +367,9 @@ jobs:
     if: inputs.parts == 'all' || contains(format(',{0},', inputs.parts), ',setup-windows,')
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
       - name: Inno Setup
         shell: pwsh
         run: |
@@ -396,11 +410,11 @@ jobs:
           meta = {"file": "Emberkin-Setup.exe", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
           json.dump(meta, open(os.path.join("dist", "setup-windows.json"), "w"), indent=2)
           print(meta)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: setup-windows
           path: dist/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()
         with:
           name: setup-windows-log
@@ -413,7 +427,9 @@ jobs:
     if: inputs.parts == 'all' || contains(format(',{0},', inputs.parts), ',appimage,')
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
       - name: squashfs-tools
         run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends squashfs-tools
       - name: Build Emberkin-x86_64.AppImage
@@ -429,7 +445,7 @@ jobs:
           grep -q "^Exec=" "$HOME/.local/share/applications/emberkin.desktop"
           # a second start only starts (nothing to set up)
           EMBERKIN_NO_START=1 ./dist/Emberkin-x86_64.AppImage --appimage-extract-and-run
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: appimage-linux-x64
           path: dist/
