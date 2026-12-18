@@ -331,7 +331,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
-      - name: Build (Native AOT, win-x64, a window program: no terminal next to the game)
+      - name: "Build (Native AOT, win-x64, a window program: no terminal next to the game)"
         shell: pwsh
         run: |
           dotnet publish third_party/arctium-wow-launcher/src/Arctium.WoW.Launcher.csproj -c ReleaseSilentMode -p:Platform=x64 -o out --nologo
