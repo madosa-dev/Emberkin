@@ -14,7 +14,9 @@ winx64 zip (bin/ with the programs and their DLLs, share/), no umu (the game run
 
 Out: runtime-<platform>.tar.gz (reproducible: sorted, no times, no owners) and runtime-<platform>.json.
 
-  python3 tools/build_runtime.py --out dist [--platform windows-x64]
+  python3 tools/build_runtime.py --out dist [--platform windows-x64] [--latest]
+Versions: tools/runtime-pins.json (python-build-standalone tag, CPython, MariaDB, umu, pip packages with every
+dependency as a constraint); --latest takes the newest of each instead, to see what a raise of the pins brings.
 """
 
 import argparse
@@ -33,6 +35,32 @@ import urllib.request
 
 PYTHON_SERIES = "3.14"
 MARIADB_SERIES = "11.8"
+# Fixed versions (tools/runtime-pins.json, 2026-12-18): None with --latest (the newest of each, as before).
+PINS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runtime-pins.json")
+PINS = None
+
+
+def load_pins():
+    with open(PINS_PATH, "rb") as f:
+        raw = f.read()
+    return json.loads(raw), hashlib.sha256(raw).hexdigest()
+
+
+def pip_install(py, windows):
+    """pymysql and anthropic (psutil on Windows): the pinned versions with every dependency held by the
+    constraints, or the newest (--latest)."""
+    if PINS:
+        packages = PINS["pip"] + (PINS.get("pip-windows", []) if windows else [])
+        cons = os.path.join(os.path.dirname(py), "emberkin-constraints.txt")
+        with open(cons, "w") as f:
+            f.write("\n".join(PINS.get("constraints", [])) + "\n")
+        extra = ["-c", cons]
+    else:
+        packages, extra = ["pymysql", "anthropic"] + (["psutil"] if windows else []), []
+    subprocess.run([py, "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check", "--quiet",
+                    *extra, *packages], check=True)
+    if PINS:
+        os.remove(cons)
 UA = {"User-Agent": "Emberkin-build"}
 GLIBC = re.compile(r"^(ld-linux.*|libc|libm|libpthread|librt|libdl|libresolv|libnss_.*|libnsl|libutil|libanl|linux-vdso)\.so")
 
@@ -54,15 +82,22 @@ def download(url, dest, sha256=None):
             raise SystemExit(f"{os.path.basename(dest)}: sha256 {h} != {sha256}")
 
 
-def github_release(repo):
-    return json.loads(get(f"https://api.github.com/repos/{repo}/releases/latest", os.environ.get("GITHUB_TOKEN")))
+def github_release(repo, tag=None):
+    what = f"tags/{tag}" if tag else "latest"
+    return json.loads(get(f"https://api.github.com/repos/{repo}/releases/{what}", os.environ.get("GITHUB_TOKEN")))
+
+
+def python_asset_pattern(target):
+    if PINS:
+        return re.compile(rf"^cpython-{re.escape(PINS['python'])}\+{re.escape(PINS['python-build-standalone'])}-{target}-install_only\.tar\.gz$")
+    return re.compile(rf"^cpython-{re.escape(PYTHON_SERIES)}\.\d+\+\d+-{target}-install_only\.tar\.gz$")
 
 
 # --- the parts -----------------------------------------------------------------------------------
 
 def build_python_windows(root, tmp):
-    rel = github_release("astral-sh/python-build-standalone")
-    pattern = re.compile(rf"^cpython-{re.escape(PYTHON_SERIES)}\.\d+\+\d+-x86_64-pc-windows-msvc-install_only\.tar\.gz$")
+    rel = github_release("astral-sh/python-build-standalone", PINS and PINS["python-build-standalone"])
+    pattern = python_asset_pattern("x86_64-pc-windows-msvc")
     asset = next(a for a in rel["assets"] if pattern.match(a["name"]))
     sums = next(a for a in rel["assets"] if a["name"] == "SHA256SUMS")
     sha = next(l.split()[0] for l in get(sums["browser_download_url"]).decode().splitlines() if l.endswith(asset["name"]))
@@ -71,8 +106,7 @@ def build_python_windows(root, tmp):
     with tarfile.open(archive) as t:
         t.extractall(root, filter="data")          # -> root/python (python.exe, Lib/, DLLs/)
     py = os.path.join(root, "python", "python.exe")
-    subprocess.run([py, "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check", "--quiet",
-                    "pymysql", "anthropic", "psutil"], check=True)
+    pip_install(py, True)
     lib = os.path.join(root, "python", "Lib")
     for junk in ("test", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3"):
         shutil.rmtree(os.path.join(lib, junk), ignore_errors=True)
@@ -95,7 +129,9 @@ def build_python_windows(root, tmp):
 
 def build_mariadb_windows(root, tmp):
     info = json.loads(get(f"https://downloads.mariadb.org/rest-api/mariadb/{MARIADB_SERIES}/"))
-    version = sorted(info["releases"], key=lambda s: [int(x) for x in s.split(".")])[-1]
+    version = PINS["mariadb"] if PINS else sorted(info["releases"], key=lambda s: [int(x) for x in s.split(".")])[-1]
+    if version not in info["releases"]:
+        raise SystemExit(f"MariaDB {version} is not listed by mariadb.org any more: raise the pin.")
     name = f"mariadb-{version}-winx64.zip"
     f = next(x for x in info["releases"][version]["files"] if x["file_name"] == name)
     archive = os.path.join(tmp, name)
@@ -125,8 +161,8 @@ def build_mariadb_windows(root, tmp):
 
 
 def build_python(root, tmp):
-    rel = github_release("astral-sh/python-build-standalone")
-    pattern = re.compile(rf"^cpython-{re.escape(PYTHON_SERIES)}\.\d+\+\d+-x86_64-unknown-linux-gnu-install_only\.tar\.gz$")
+    rel = github_release("astral-sh/python-build-standalone", PINS and PINS["python-build-standalone"])
+    pattern = python_asset_pattern("x86_64-unknown-linux-gnu")
     asset = next(a for a in rel["assets"] if pattern.match(a["name"]))
     sums = next(a for a in rel["assets"] if a["name"] == "SHA256SUMS")
     sha = next(l.split()[0] for l in get(sums["browser_download_url"]).decode().splitlines() if l.endswith(asset["name"]))
@@ -135,8 +171,7 @@ def build_python(root, tmp):
     with tarfile.open(archive) as t:
         t.extractall(root, filter="data")          # -> root/python
     py = os.path.join(root, "python", "bin", "python3")
-    subprocess.run([py, "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check", "--quiet",
-                    "pymysql", "anthropic"], check=True)
+    pip_install(py, False)
     lib = os.path.join(root, "python", "lib", f"python{PYTHON_SERIES}")
     for junk in ("test", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3"):
         shutil.rmtree(os.path.join(lib, junk), ignore_errors=True)
@@ -166,7 +201,9 @@ def build_python(root, tmp):
 
 def build_mariadb(root, tmp):
     info = json.loads(get(f"https://downloads.mariadb.org/rest-api/mariadb/{MARIADB_SERIES}/"))
-    version = sorted(info["releases"], key=lambda s: [int(x) for x in s.split(".")])[-1]
+    version = PINS["mariadb"] if PINS else sorted(info["releases"], key=lambda s: [int(x) for x in s.split(".")])[-1]
+    if version not in info["releases"]:
+        raise SystemExit(f"MariaDB {version} is not listed by mariadb.org any more: raise the pin.")
     name = f"mariadb-{version}-linux-systemd-x86_64.tar.gz"
     f = next(x for x in info["releases"][version]["files"] if x["file_name"] == name)
     archive = os.path.join(tmp, name)
@@ -218,7 +255,7 @@ def build_mariadb(root, tmp):
 
 
 def build_umu(root, tmp):
-    rel = github_release("Open-Wine-Components/umu-launcher")
+    rel = github_release("Open-Wine-Components/umu-launcher", PINS and PINS["umu"])
     asset = next(a for a in rel["assets"] if a["name"].endswith("-zipapp.tar"))
     archive = os.path.join(tmp, asset["name"])
     download(asset["browser_download_url"], archive)
@@ -276,7 +313,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default="dist")
     ap.add_argument("--platform", choices=["linux-x64", "windows-x64"], default="linux-x64")
+    ap.add_argument("--latest", action="store_true", help="the newest versions instead of tools/runtime-pins.json")
     args = ap.parse_args()
+    global PINS
+    pins_sha = None
+    if not args.latest:
+        PINS, pins_sha = load_pins()
     windows = args.platform == "windows-x64"
     os.makedirs(args.out, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="emberkin-runtime-") as tmp:
@@ -295,6 +337,8 @@ def main():
     sha = hashlib.sha256(open(path, "rb").read()).hexdigest()
     meta = {"file": os.path.basename(path), "sha256": sha, "size": os.path.getsize(path), "platform": args.platform,
             "versions": versions}
+    if pins_sha:
+        meta["pins"] = pins_sha       # (build_release re-uses the previous runtime when this and the versions match)
     with open(os.path.join(args.out, f"runtime-{args.platform}.json"), "w") as f:
         json.dump(meta, f, indent=2)
     print(json.dumps(meta, indent=2))
