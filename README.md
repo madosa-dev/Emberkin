@@ -85,7 +85,8 @@ AI-written does not mean untested:
 The companions' in-game conversations are a separate thing: they use an AI only if you set one up in the
 launcher – your own Claude or OpenAI key, or a free local model. Without one they speak with fixed lines.
 
-Found something odd? **[Report a bug](https://github.com/madosa-dev/Emberkin/issues/new?template=bug.yml)** or
+Found something odd? **[Report a bug](https://github.com/madosa-dev/Emberkin/issues/new?template=bug.yml)** (in the
+launcher: Tools → Report a bug, which packs the logs for you) or
 **[suggest a feature](https://github.com/madosa-dev/Emberkin/issues/new?template=feature.yml)**.
 
 ## Credits and license

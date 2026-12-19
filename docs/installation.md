@@ -83,3 +83,13 @@ GitHub attaches "Source code (zip/tar.gz)" to every release by itself. It holds 
 
 On an update the launcher downloads only the parts that changed, backs up your characters first and applies
 database changes itself.
+
+## Stable or beta
+
+The launcher follows the **stable** releases. Under **Settings → Updates** you can switch to the **beta** channel:
+then it also takes the betas (pre-releases named like `0.12.0-beta.1`), which bring new features earlier and can
+have bugs. Report what you find with **Tools → Report a bug** in the launcher.
+
+Switching back to stable is possible at any time, but nothing older is installed – database changes only go
+forward. You keep your beta until a stable release overtakes it, and from then on you follow the stable releases
+again.

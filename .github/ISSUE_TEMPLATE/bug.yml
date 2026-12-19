@@ -20,7 +20,7 @@ body:
     id: version
     attributes:
       label: Emberkin version
-      description: Shown at the bottom left of the launcher, for example 0.9.6.
+      description: Shown at the bottom left of the launcher, for example 0.11.0 – and the update channel (stable or beta).
   - type: dropdown
     id: system
     attributes:
@@ -33,6 +33,7 @@ body:
     attributes:
       label: Log or screenshot (if at hand)
       description: >-
-        For example from the launcher: "Server" page → logs, or the start log on the "Client" page.
-        Please look it over first – you can replace account names or paths that contain your name.
+        Easiest: in the launcher, Tools → "Report a bug". It saves a report file (version, system and the last log
+        lines, with passwords, keys and account names removed) and opens this form – drag the file in here.
+        Or paste a log from the "Server" page, or the start log on the "Client" page; please look it over first.
       render: text
