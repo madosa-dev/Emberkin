@@ -178,6 +178,9 @@ begin
   end;
 end;
 
+function FindWindowW(ClassName, WindowName: String): HWND;
+  external 'FindWindowW@user32.dll stdcall';
+
 // The launcher's service, and its window (an Edge app window titled "Emberkin"), which would only say that the
 // service does not answer any more. The window goes only when this installation's launcher runs: the title says
 // nothing about which installation it belongs to (another one's window was closed in a test, 2026-12-16).
@@ -190,7 +193,8 @@ begin
     Exit;
   for I := 1 to 3 do
   begin
-    Wnd := FindWindowByWindowName('Emberkin');
+    // (with the class of Edge's app windows: an Explorer window of the install folder has the same title)
+    Wnd := FindWindowW('Chrome_WidgetWin_1', 'Emberkin');
     if Wnd = 0 then
       Break;
     Log('Closing the launcher window.');
@@ -301,7 +305,7 @@ end;
 // emberkin-install.ps1 does.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  Dir, Tmp, Pids, Others, Name: String;
+  Dir, Tmp, Pids, Others, Name, Staging, Target: String;
   FindRec: TFindRec;
   RC: Integer;
 begin
@@ -316,28 +320,45 @@ begin
   end;
   StopLauncher(Pids);
 
-  if not Untar(Tmp + '\' + LauncherFile, Tmp + '\launcher') then
-  begin
-    Result := 'The launcher archive could not be unpacked.';
-    Exit;
-  end;
+  // Unpacked next to its place first (same drive, so it can be renamed in): a failed unpack leaves the
+  // installed launcher as it was. Each folder then goes in by renaming, the old one kept until the new one
+  // is in place.
+  Staging := Dir + '\app\contrib.new';
   ForceDirectories(Dir + '\app\contrib');
   ForceDirectories(Dir + '\run');
-  if FindFirst(Tmp + '\launcher\contrib\*', FindRec) then
+  DelTree(Staging, True, True, True);
+  if not Untar(Tmp + '\' + LauncherFile, Staging) then
+  begin
+    DelTree(Staging, True, True, True);
+    Result := 'The launcher could not be unpacked to ' + Dir + '\app.';
+    Exit;
+  end;
+  if FindFirst(Staging + '\contrib\*', FindRec) then
   try
     repeat
       Name := FindRec.Name;
       if (Name <> '.') and (Name <> '..') and (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) then
-        DelTree(Dir + '\app\contrib\' + Name, True, True, True);
+      begin
+        Target := Dir + '\app\contrib\' + Name;
+        DelTree(Target + '.old', True, True, True);
+        if DirExists(Target) and not RenameFile(Target, Target + '.old') then
+        begin
+          Result := 'The folder ' + Target + ' could not be replaced - is something still running from it?';
+          Exit;
+        end;
+        if not RenameFile(Staging + '\contrib\' + Name, Target) then
+        begin
+          RenameFile(Target + '.old', Target);
+          Result := 'The new launcher could not be moved to ' + Target + '.';
+          Exit;
+        end;
+        DelTree(Target + '.old', True, True, True);
+      end;
     until not FindNext(FindRec);
   finally
     FindClose(FindRec);
   end;
-  if not Untar(Tmp + '\' + LauncherFile, Dir + '\app') then
-  begin
-    Result := 'The launcher could not be unpacked to ' + Dir + '\app.';
-    Exit;
-  end;
+  DelTree(Staging, True, True, True);
 
   if NewRuntime then
   begin
