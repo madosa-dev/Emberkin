@@ -30,7 +30,7 @@ release contains their complete source code at exactly its state (`source-*.tar.
 
 | What | For | License | Source |
 |---|---|---|---|
-| CPython 3.13 from [python-build-standalone](https://github.com/astral-sh/python-build-standalone) with [PyMySQL](https://github.com/PyMySQL/PyMySQL) and the [Anthropic SDK](https://github.com/anthropics/anthropic-sdk-python) | launcher (runtime) | PSF; PyMySQL and SDK MIT | [cpython](https://github.com/python/cpython) |
+| CPython 3.14 from [python-build-standalone](https://github.com/astral-sh/python-build-standalone) with [PyMySQL](https://github.com/PyMySQL/PyMySQL) and the [Anthropic SDK](https://github.com/anthropics/anthropic-sdk-python) | launcher (runtime) | PSF, PyMySQL MIT, SDK Apache-2.0 with earlier MIT contributions | [cpython](https://github.com/python/cpython) |
 | [MariaDB Server](https://mariadb.org) 11.8 | the database (runtime) | GPL-2.0 | [mariadb/server](https://github.com/MariaDB/server) |
 | [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) 1.4 | starts the client with Proton (runtime) | GPL-3.0 | [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) |
 | [MariaDB Connector/C](https://github.com/mariadb-corporation/mariadb-connector-c), [OpenSSL 3](https://www.openssl.org), [zlib](https://zlib.net) and libstdc++ from Ubuntu 24.04 | the server's libraries | LGPL-2.1, Apache-2.0, zlib, GPL with runtime exception | [Ubuntu packages](https://packages.ubuntu.com/noble/) |

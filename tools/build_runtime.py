@@ -272,7 +272,8 @@ NOTICE_WINDOWS = """Emberkin runtime (Windows) – what is in here
 
 python/   CPython {python} (python-build-standalone, https://github.com/astral-sh/python-build-standalone):
           PSF License and the licenses of its bundled libraries (see the project page);
-          with pymysql (MIT), anthropic (MIT) and psutil (BSD-3-Clause) and their dependencies (their dist-info folders)
+          with pymysql (MIT), anthropic (Apache-2.0 with earlier MIT contributions), psutil (BSD-3-Clause)
+          and their dependencies (see their dist-info folders)
 mariadb/  MariaDB Server {mariadb} (https://mariadb.org, source https://github.com/MariaDB/server): GPL-2.0;
           with the Microsoft Visual C++ runtime DLLs MariaDB ships
 """
@@ -281,7 +282,8 @@ NOTICE = """Emberkin runtime – what is in here
 
 python/   CPython {python} (python-build-standalone, https://github.com/astral-sh/python-build-standalone):
           PSF License and the licenses of its bundled libraries (python/share/... and the project page);
-          with pymysql (MIT) and anthropic (MIT) and their dependencies (see their dist-info folders)
+          with pymysql (MIT), anthropic (Apache-2.0 with earlier MIT contributions)
+          and their dependencies (see their dist-info folders)
 mariadb/  MariaDB Server {mariadb} (https://mariadb.org): GPL-2.0
 umu/      umu-launcher {umu} (https://github.com/Open-Wine-Components/umu-launcher): GPL-3.0
 """
