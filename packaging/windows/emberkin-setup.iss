@@ -292,12 +292,15 @@ begin
   Result :=
     'import datetime, json, os, sys' + #10 +
     'path, launcher, runtime = sys.argv[1:4]' + #10 +
-    'state = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {"version": None, "components": {}}' + #10 +
+    'state = {"version": None, "components": {}}' + #10 +
+    'if os.path.exists(path):' + #10 +
+    '    with open(path, encoding="utf-8") as f: state = json.load(f)' + #10 +
     'state.setdefault("components", {})' + #10 +
     'state["components"]["launcher"] = launcher   # the rest (and the version) come with "Download and set up"' + #10 +
     'state["components"]["runtime"] = runtime' + #10 +
     'state["updated"] = datetime.datetime.now().isoformat(timespec="seconds")' + #10 +
-    'json.dump(state, open(path, "w", encoding="utf-8"), indent=2)' + #10;
+    'with open(path + ".tmp", "w", encoding="utf-8") as f: json.dump(state, f, indent=2)' + #10 +
+    'os.replace(path + ".tmp", path)' + #10;
 end;
 
 // The downloads are in the setup's temporary folder: the launcher's folders replace those in app\contrib, the
@@ -340,6 +343,14 @@ begin
       if (Name <> '.') and (Name <> '..') and (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) then
       begin
         Target := Dir + '\app\contrib\' + Name;
+        if not DirExists(Target) and DirExists(Target + '.old') then
+        begin
+          if not RenameFile(Target + '.old', Target) then
+          begin
+            Result := 'Could not restore ' + Target + '.';
+            Exit;
+          end;
+        end;
         DelTree(Target + '.old', True, True, True);
         if DirExists(Target) and not RenameFile(Target, Target + '.old') then
         begin
@@ -368,13 +379,28 @@ begin
       Result := 'The runtime could not be unpacked.';
       Exit;
     end;
-    if DirExists(Dir + '\runtime') and not DelTree(Dir + '\runtime', True, True, True) then
+    Target := Dir + '\runtime';
+    if not DirExists(Target) and DirExists(Target + '.old') then
     begin
-      Result := 'The folder ' + Dir + '\runtime could not be replaced - is something still running from it?';
-      Exit;
+      if not RenameFile(Target + '.old', Target) then
+      begin
+        Result := 'Could not restore the previous runtime.';
+        Exit;
+      end;
     end;
-    if not RenameFile(Dir + '\runtime.new', Dir + '\runtime') then
+    if DirExists(Target) then
     begin
+      DelTree(Target + '.old', True, True, True);
+      if not RenameFile(Target, Target + '.old') then
+      begin
+        Result := 'Could not move the existing runtime. Close Emberkin and try again.';
+        Exit;
+      end;
+    end;
+    if not RenameFile(Target + '.new', Target) then
+    begin
+      if DirExists(Target + '.old') then
+        RenameFile(Target + '.old', Target);
       Result := 'The new runtime could not be moved into place.';
       Exit;
     end;
@@ -383,7 +409,17 @@ begin
   SaveStringToFile(Tmp + '\record.py', RecordScript, False);
   if not Exec(Dir + '\runtime\python\python.exe', '"' + Tmp + '\record.py" "' + Dir + '\run\installed.json" ' +
               LauncherSha + ' ' + RuntimeSha, Dir, SW_HIDE, ewWaitUntilTerminated, RC) or (RC <> 0) then
+  begin
+    if NewRuntime and DirExists(Dir + '\runtime.old') then
+    begin
+      if RenameFile(Dir + '\runtime', Dir + '\runtime.new') then
+        RenameFile(Dir + '\runtime.old', Dir + '\runtime');
+    end;
     Result := 'run\installed.json could not be written (' + IntToStr(RC) + ').';
+    Exit;
+  end;
+  if NewRuntime then
+    DelTree(Dir + '\runtime.old', True, True, True);
 end;
 
 function InitializeUninstall: Boolean;
