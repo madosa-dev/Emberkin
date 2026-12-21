@@ -66,6 +66,7 @@ FinishedLabel=In the launcher, the "Setup" page walks you through the rest: serv
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"
+Name: "lanfirewall"; Description: "Allow hosting on private networks in Windows Firewall (administrator approval required)"; GroupDescription: "Local co-op (only on the host PC):"; Flags: unchecked checkedonce
 
 [Icons]
 Name: "{userprograms}\Emberkin"; Filename: "{app}\runtime\python\pythonw.exe"; Parameters: """{app}\app\contrib\eternity-launcher\eternity_launcher.py"""; WorkingDir: "{app}"; IconFilename: "{app}\app\contrib\eternity-launcher\icon.ico"; Comment: "Solo in the old world"
@@ -422,6 +423,81 @@ begin
     DelTree(Dir + '\runtime.old', True, True, True);
 end;
 
+// Setup stays per-user. Only the optional host rules need UAC. Never run code
+// from the writable install folder elevated. Even the path is passed as numbers
+// (PowerShell treats several Unicode characters as quotes). Use stable per-folder
+// names for upgrades and uninstall. The desktop shortcut runs pythonw, but the
+// admin process hosting join uses python.exe. See also emberkin-install.ps1.
+procedure LanFirewall(AddRules: Boolean);
+var
+  Dir, Marker, Chars, Params, Action: String;
+  I, RC: Integer;
+  Existing, Started: Boolean;
+begin
+  Dir := ExpandConstant('{app}');
+  Marker := AddBackslash(Dir) + 'run\lan-firewall';
+  Existing := FileExists(Marker);
+  if AddRules then
+  begin
+    Action := '$true';
+    // Allow cleanup even if only some of the rules were created.
+    if not SaveStringToFile(Marker, 'LAN', False) then
+    begin
+      SuppressibleMsgBox('Could not record the firewall choice. No rules were added.', mbError, MB_OK, IDOK);
+      Exit;
+    end;
+  end
+  else
+  begin
+    if not Existing then
+      Exit;
+    Action := '$false';
+  end;
+  Chars := '';
+  for I := 1 to Length(Dir) do
+  begin
+    if I > 1 then
+      Chars := Chars + ',';
+    Chars := Chars + IntToStr(Ord(Dir[I]));
+  end;
+  Params := '-NoProfile -NonInteractive -Command "$root = -join [char[]](' + Chars + '); $add = ' + Action + '; ' +
+    '$ErrorActionPreference = ''Stop''; ' +
+    '$bytes = [Text.Encoding]::Unicode.GetBytes($root.TrimEnd(''\'').ToUpperInvariant()); ' +
+    '$id = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)); ' +
+    '$prefix = ''Emberkin-LAN-'' + $id + ''-''; ' +
+    '$rules = @{3724=''server\bin\realmd.exe''; 8085=''server\bin\mangosd.exe''; 8092=''runtime\python\python.exe''}; ' +
+    '$names = $rules.Keys | ForEach-Object { $prefix + $_ }; ' +
+    'Get-NetFirewallRule -PolicyStore PersistentStore | Where-Object { $_.Name -in $names } | Remove-NetFirewallRule; ' +
+    'if ($add) { ' +
+    'foreach ($port in $rules.Keys) { ' +
+    'New-NetFirewallRule -Name ($prefix + $port) -DisplayName (''Emberkin LAN TCP '' + $port + '' - '' + $root)' +
+    ' -Direction Inbound -Action Allow -Profile Private -RemoteAddress LocalSubnet' +
+    ' -Protocol TCP -LocalPort $port -Program (Join-Path $root $rules[$port]) | Out-Null; ' +
+    '} ' +
+    '} ' +
+    '"';
+  Started := ShellExec('runas', ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Params,
+                       ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, RC);
+  if not Started or (RC <> 0) then
+  begin
+    if AddRules and not Started and not Existing then
+      DeleteFile(Marker);
+    Log('Could not update LAN firewall rules: ' + IntToStr(RC));
+    if AddRules then
+      SuppressibleMsgBox('The LAN rules may be incomplete. Run Setup again with LAN hosting selected to retry.', mbError, MB_OK, IDOK)
+    else
+      SuppressibleMsgBox('Check Windows Firewall and remove any remaining "Emberkin LAN TCP" rules for ' + Dir + '.', mbError, MB_OK, IDOK);
+  end
+  else if not AddRules then
+    DeleteFile(Marker);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and WizardIsTaskSelected('lanfirewall') then
+    LanFirewall(True);
+end;
+
 function InitializeUninstall: Boolean;
 var
   Dir, Pids, Others: String;
@@ -472,9 +548,12 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
+  begin
+    LanFirewall(False);
     DeleteEverything := SuppressibleMsgBox('Also delete your characters - with the database, server and map data?' + #13#10#13#10 +
       'With "No" they stay in ' + ExpandConstant('{app}') + ', and a later installation picks up where you left off.',
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
+  end;
   if (CurUninstallStep = usPostUninstall) and DeleteEverything then
     DeleteOwn(ExpandConstant('{app}'));
 end;

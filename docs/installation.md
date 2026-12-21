@@ -59,6 +59,17 @@ Or in PowerShell (start menu → "PowerShell"):
 irm https://github.com/madosa-dev/Emberkin/releases/latest/download/emberkin-install.ps1 | iex
 ```
 
+### Hosting a friend on your home network
+
+Only the host needs the optional **Allow hosting** checkbox in Windows Setup. You can run Setup again
+to select it. Approve the Windows prompt to allow TCP ports 3724, 8085 and 8092 for Emberkin on your
+local subnet on private networks. Approve the prompt again when uninstalling to remove the rules.
+Leave the box unchecked if you play solo or join a friend. Never forward these ports on your router.
+
+For the PowerShell installer, set `$env:EMBERKIN_LAN_FIREWALL = 'add'` before running the command above.
+To remove the rules, set it to `'remove'` and rerun the command for the same folder before deleting it.
+This only removes the rules.
+
 ## Release files
 
 Under [Releases](https://github.com/madosa-dev/Emberkin/releases) every version comes with a set of files. By hand you need only one:
