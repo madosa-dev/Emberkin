@@ -65,6 +65,8 @@ Only the host needs the optional **Allow hosting** checkbox in Windows Setup. Yo
 to select it. Approve the Windows prompt to allow TCP ports 3724, 8085 and 8092 for Emberkin on your
 local subnet on private networks. Approve the prompt again when uninstalling to remove the rules.
 Leave the box unchecked if you play solo or join a friend. Never forward these ports on your router.
+The rules only apply while Windows treats your network as **Private**: a new Wi-Fi is often set to
+*Public*. Check it under Settings → Network & internet → your connection → Network profile type.
 
 For the PowerShell installer, set `$env:EMBERKIN_LAN_FIREWALL = 'add'` before running the command above.
 To remove the rules, set it to `'remove'` and rerun the command for the same folder before deleting it.
