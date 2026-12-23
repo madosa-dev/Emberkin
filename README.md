@@ -15,7 +15,7 @@ dungeons, talk with you and wait at the campfire while you are offline. One laun
 for you, on your own PC.
 
 <p align="center">
-  <img src="docs/images/launcher-home.png" alt="The Emberkin launcher: Shadowshield, Bloodbane and Gromarash wait at the campfire" width="100%">
+  <img src="docs/images/launcher-home.png" alt="The Emberkin launcher: four companions wait at the campfire below the castle, in the gear you gave them" width="100%">
 </p>
 
 ## Get started
@@ -56,11 +56,11 @@ All of it in detail: **[Features](docs/features.md)** · What changed lately: **
 <br>
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/launcher-server.png" alt="Launcher, Server page: database, login server, world server, proxy and Claude chat with state and memory"></td>
+    <td width="50%"><img src="docs/images/launcher-server.png" alt="Launcher, Server page: database, login server, world server, proxy and AI chat with state and memory"></td>
     <td width="50%"><img src="docs/images/launcher-client.png" alt="Launcher, Client page: best settings, Proton version, GameMode, MangoHud and the game's settings"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/launcher-settings.png" alt="Launcher, Settings page: rates for experience, gold and rest"></td>
+    <td><img src="docs/images/launcher-settings.png" alt="Launcher, Settings page: companions, Ember Marks, races and classes, and the shop"></td>
     <td><img src="docs/images/launcher-setup.png" alt="Launcher, Setup page: client folder, Arctium, server address, addon, umu-run, Proton and Wine prefix checked"></td>
   </tr>
 </table>
