@@ -1,28 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="256" height="256" role="img" aria-label="Emberkin">
-  <title>Emberkin</title>
-  <style>
-    .flame { transform-box: fill-box; transform-origin: 50% 100%; animation: flicker 1.6s ease-in-out infinite; }
-    .flame.f2 { animation-duration: 1.15s; animation-delay: -0.4s; }
-    .flame.f3 { animation-duration: 0.9s; animation-delay: -0.2s; }
-    @keyframes flicker { 0%, 100% { transform: scale(1, 1) skewX(0); } 30% { transform: scale(0.96, 1.07) skewX(-2deg); } 60% { transform: scale(1.03, 0.95) skewX(2deg); } }
-    .spark { opacity: 0; animation: rise 2.6s linear infinite; }
-    .s1 { --dx: -3px; animation-delay: -0.6s; } .s2 { --dx: 3px; animation-delay: -1.9s; } .s3 { --dx: 1px; animation-delay: -1.2s; animation-duration: 3.1s; }
-    @keyframes rise { 0% { transform: translate(0, 0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate(var(--dx, 2px), -16px); opacity: 0; } }
-    .glow, .coal-glow { animation: breathe 3.2s ease-in-out infinite; }
-    @keyframes breathe { 50% { opacity: 0.7; } }
-    @media (prefers-reduced-motion: reduce) { .flame, .spark, .glow, .coal-glow { animation: none; } .spark { opacity: 0.6; } }
-  </style>
-    <defs>
-      <radialGradient id="iGlow" cx="50%" cy="72%" r="50%"><stop offset="0" stop-color="#ee8530" stop-opacity="0.55"/><stop offset="1" stop-color="#ee8530" stop-opacity="0"/></radialGradient>
-      <linearGradient id="iLog" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b4630"/><stop offset="1" stop-color="#2e1d14"/></linearGradient>
-    </defs>
-    <circle class="glow" cx="24" cy="33" r="22" fill="url(#iGlow)"/>
-    <rect x="9" y="37" width="30" height="5" rx="2.5" fill="url(#iLog)" transform="rotate(-14 24 39.5)"/>
-    <rect x="9" y="37" width="30" height="5" rx="2.5" fill="url(#iLog)" transform="rotate(14 24 39.5)"/>
-    <path class="flame" d="M24 6c3 7 11 12 11 21a11 11 0 0 1-22 0c0-5 3-8 5-11 1 4 3 5 4 5-1-6 0-11 2-15z" fill="#b5401e"/>
-    <path class="flame f2" d="M24 14c2 5 7 8 7 14a7 7 0 0 1-14 0c0-3 2-5 3-7 1 2 2 3 3 3-1-4 0-7 1-10z" fill="#ee8530"/>
-    <path class="flame f3" d="M24 22c1 3 4 5 4 8a4 4 0 0 1-8 0c0-2 1-3 2-4 0 1 1 2 1 2 0-2 0-4 1-6z" fill="#ffd27e"/>
-    <circle class="spark s1" cx="21" cy="10" r="1" fill="#ffd27e"/>
-    <circle class="spark s2" cx="27" cy="8" r="0.8" fill="#ffb25c"/>
-    <circle class="spark s3" cx="24" cy="12" r="0.7" fill="#ffd27e"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" class="ember-mark" aria-hidden="true"><style>.ember-glint,.ember-gleam{opacity:0}</style>
+  <!-- The desktop uses this still frame. Only the launcher header animates the layers. -->
+  <defs>
+    <radialGradient id="ek-heat">
+      <stop stop-color="#ff9e22" stop-opacity=".85"/>
+      <stop offset=".45" stop-color="#ff6108" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#ed4200" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ek-coal" x2="0" y2="1">
+      <stop stop-color="#ffda64"/><stop offset=".4" stop-color="#ff7016"/>
+      <stop offset=".78" stop-color="#ed350d"/><stop offset="1" stop-color="#8f190e"/>
+    </linearGradient>
+    <linearGradient id="ek-fire" x2=".2" y2="1">
+      <stop stop-color="#ff7912"/><stop offset=".52" stop-color="#ffcc2d"/>
+      <stop offset=".82" stop-color="#fff5a2"/><stop offset="1" stop-color="#ff8411"/>
+    </linearGradient>
+    <linearGradient id="ek-bronze" x2=".12" y2="1">
+      <stop stop-color="#fff3ac"/><stop offset=".23" stop-color="#ffb237"/>
+      <stop offset=".5" stop-color="#ad4015"/><stop offset=".78" stop-color="#ff9532"/>
+      <stop offset="1" stop-color="#ffe9a4"/>
+    </linearGradient>
+  </defs>
+  <circle class="ember-aura" cx="32" cy="33" r="31" fill="url(#ek-heat)"/>
+  <g fill="url(#ek-coal)">
+    <path class="ember-tongue" d="M27 48C-1 35 23 25 15 15Q22 18 23 26C23 17 38 14 30 1C48 12 35 24 46 28Q50 23 47 17C62 33 49 43 37 48Z"/>
+    <path class="ember-tail" d="M16 40Q7 36 7 24Q7 21 5 19C13 23 9 29 16 31Z"/>
+    <path class="ember-wing" d="M47 40C51 32 57 29 56 23Q63 34 47 40Z"/>
+  </g>
+  <path class="ember-gold" fill="url(#ek-fire)" d="M32 49Q13 42 17 28Q20 33 24 33C23 24 35 21 35 12C40 22 33 23 43 33Q46 35 48 30Q49 41 32 49Z"/>
+  <path class="ember-heart" fill="#ffffcf" d="M32 48C16 39 33 34 30 24Q39 29 36 37Q39 35 40 33Q43 41 32 48Z"/>
+  <g stroke="#43190f" stroke-linejoin="round" stroke-width="1.5" fill="url(#ek-bronze)">
+    <path d="M3 32L32 46 61 32 54 44 43 49 51 49 32 62 13 49 21 49 10 44Z"/>
+    <path d="M32 36L41 49 32 62 23 49Z"/>
+  </g>
+  <path fill="#5c2012" d="M7 36L25 47 23 49 12 43ZM57 36L39 47 41 49 52 43ZM32 40L38 49 32 58 26 49Z"/>
+  <path fill="#ff6610" d="M32 43L36 49 32 55 28 49Z"/>
+  <path fill="#fff7ac" d="M32 43L36 49 32 51 28 49Z"/>
+  <path fill="#fff5b4" d="M3 32L27 43 26 45ZM61 32L37 43 38 45Z"/>
+  <g fill="#ffc448">
+    <path class="ember-fleck" d="M21 7L22 11 20 14 19 10Z"/>
+    <path class="ember-fleck" d="M45 6L46 10 44 12 43 9Z"/>
+    <path class="ember-fleck" d="M53 12L54 15 52 18 51 16Z"/>
+    <path class="ember-fleck" d="M10 12L12 16 10 19 9 16Z"/>
+  </g>
 </svg>

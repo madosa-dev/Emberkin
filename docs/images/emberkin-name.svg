@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="ember-name" viewBox="0 0 246 54" aria-hidden="true">
+        <!-- Drawn for this lockup. The E and K extend beyond the small caps. -->
+        <defs>
+          <linearGradient id="ek-metal" x2="0" y2="1">
+            <stop stop-color="#fff5bd"/><stop offset=".21" stop-color="#ffda81"/>
+            <stop offset=".43" stop-color="#fff5cd"/><stop offset=".48" stop-color="#ffe7a7"/>
+            <stop offset=".49" stop-color="#eaa551"/><stop offset=".78" stop-color="#ffcf77"/>
+            <stop offset="1" stop-color="#bc5f29"/>
+          </linearGradient>
+          <linearGradient id="ek-ray">
+            <stop stop-color="#fff7cf" stop-opacity="0"/><stop offset=".52" stop-color="#fffdec"/>
+            <stop offset="1" stop-color="#fffae5" stop-opacity="0"/>
+          </linearGradient>
+          <path id="ek-type" fill-rule="evenodd" clip-rule="evenodd" d="
+            M1 6L30 7 32 16 25 11 13 11 13 23 22 22 26 19 25 30 22 26 13 26 13 40 26 38 33 33 30 43 1 46 5 41 5 11Z
+            M35 12H45L54 30 62 12H72L69 16 70 37 73 41H59L63 37 62 20 52 42 41 20 41 37 45 41H34L37 37 38 16Z
+            M76 12H90Q102 12 102 19Q102 24 95 25Q104 26 104 33Q104 41 91 41H76L79 37V16ZM86 15V24H88Q95 24 95 19Q95 15 89 15ZM86 27V38H89Q97 38 97 32Q97 27 89 27Z
+            M107 12H130L131 19 126 15H117V24H124L127 21V30L124 27H117V38H126L132 33 130 41H107L110 37V16Z
+            M135 12H149Q161 12 161 20Q161 26 154 28L163 39 166 41H156L145 27V37L148 41H135L138 37V16ZM145 15V26H147Q154 26 154 20Q154 15 147 15Z
+            M168 9L183 7 179 12V24L191 12 188 8 204 5 196 12 184 23Q196 41 213 49Q194 48 179 27V37L183 41H169L172 37V13Z
+            M199 12H213L210 16V37L213 41H204L202.5 39V16Z
+            M216 12H225L237 30V16L233 12H244L241 16V45L223 21V37L227 41H216L219 37V16Z"/>
+          <path id="ek-sheen" fill="url(#ek-ray)" d="M-45 0H0L-18 54H-63Z"/>
+          <clipPath id="ek-cut"><use href="#ek-type"/></clipPath>
+        </defs>
+        <use href="#ek-type" fill="#572310" stroke="#180e0c" stroke-width="2" transform="translate(0 1.6)"/>
+        <use href="#ek-type" fill="url(#ek-metal)" stroke="#ffdfa1" stroke-width=".45" stroke-linejoin="round"/>
+        <g clip-path="url(#ek-cut)">
+          <use class="ember-glint" href="#ek-sheen"/>
+          
+        </g>
+      </svg>
