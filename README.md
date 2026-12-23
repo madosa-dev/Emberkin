@@ -39,12 +39,18 @@ Windows: **[Installation](docs/installation.md)**.
 - **Combat with a plan** – roles by talents and gear, real threat, interrupts, crowd control that holds, planned
   pulls and a retreat before it all goes wrong.
 - **Dungeons, led for you** – the tank walks the way to every boss, opens the doors and knows the special
-  fights, from Deadmines to Maraudon.
+  fights, from Deadmines to Stratholme and Dire Maul. At the end you get a report of the run.
+- **Any race, any class** – undead paladin, orc mage, human hunter: keep the original pairs, add six new ones or
+  open them all.
+- **Raids and friends** – turn your party into a raid and fill it with mercenaries, or invite up to four friends into
+  your world over your home network.
+- **Loot that finds you** – a wish list that tells you when your item drops, Ember Marks to spend, and one look at who
+  in your team an item would help most.
 - **Quests together** – share a quest and they take it; quest drops for everyone who needs them; the map shows
   what your companions still need and where they can turn in.
 - **A world that does not feel empty** – helpers for bank, auction house, mail and trainers, supplies that
   refill themselves, rates you choose.
-- **The PartyBot addon** – a window for each companion with gear, bags, talents and quests, team bags next to
+- **The PartyBot addon** – a guide that explains everything, a window for each companion with gear, bags, talents and quests, team bags next to
   your own and a green arrow on every upgrade.
 - **A launcher that does the work** – server, updates and backups with one click, best graphics settings for
   your PC, direct login, English and German.

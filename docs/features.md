@@ -52,8 +52,40 @@ Everything Emberkin does, in detail. The short version is in the [README](../REA
   conversation, and asks you at forks.
 - Checked through: Ragefire Chasm, The Deadmines, Wailing Caverns, Shadowfang Keep, Blackfathom Deeps,
   The Stockade, Gnomeregan, Razorfen Kraul, Scarlet Monastery, Razorfen Downs, Zul'Farrak and Maraudon.
+- Guided runs for Uldaman, Sunken Temple, Scholomance, Blackrock Spire, Blackrock Depths, Stratholme and Dire
+  Maul, with wings, keys, events, the Baron run and the Dire Maul tribute run.
+- A report at the end shows damage, healing, interrupts, deaths and the best upgrades. `/pbrun` lists your last
+  30 runs.
 - Tactics of their own for bosses with special mechanics, such as Edwin VanCleef, Mekgineer Thermaplugg,
   Mograine and Whitemane, the pyramid event in Zul'Farrak and Darkmaster Gandling.
+
+## Raids
+
+- Turn your party into a raid, let your companions sort tanks and healers, and fill the empty places with hired
+  mercenaries: companion menu → **Form raid** and **Fill raid**.
+- Your raid knows tactics for Onyxia and for the first five bosses of Zul'Gurub. Not all of them are beaten in our
+  own tests yet; the release notes name the open ones. Molten Core and Ruins of Ahn'Qiraj can be filled, but have no
+  boss tactics.
+
+## Any race, any class
+
+Choose between the original pairs, six new combinations or **All classes** with up to eight per race. The new
+combinations get trainers close to home, their own class quests and their special spells. You set it in the launcher:
+**Settings** → **World** → **Races and classes for new characters**.
+
+## Friends in your world
+
+Invite up to four friends over your home network and bring your companions into one shared group. The group leader gives
+the orders, and everyone's bags and gold stay their own. **Settings** → **Local co-op**; never forward the game's ports
+to the internet.
+
+## Loot
+
+- **Wish list** (`/wish`): up to 20 items for you or a companion, where they come from, and a whisper when one drops.
+- **Ember Marks:** last bosses drop them for your whole account. Spend them in `/shop` on loot caches, your class's
+  dungeon set, raid flasks and gifts for companions.
+- Hold **Shift** over a piece of gear to see who in your team it would help most. **Ctrl + left-click** locks an item in
+  a companion's bags.
 
 ## Quests
 
@@ -65,6 +97,9 @@ Everything Emberkin does, in detail. The short version is in the [README](../REA
 - The world map shows your companions' objectives with icons for kill, loot and use, and a "?" where a
   companion can turn a quest in.
 - Abandon a quest and your companions tell you who else has it, and drop it too if you like.
+- When you stand at the quest giver, they hand in their finished quests too. *“Turn in your quests”* in party chat asks
+  them to.
+- *“What should we do next?”* gets you up to three suggestions with a reason.
 
 ## Life in the world
 
@@ -77,7 +112,7 @@ Everything Emberkin does, in detail. The short version is in the [README](../REA
 ## In the client: the PartyBot addon
 
 A window for each companion with gear, bags, bank, talents and quests, a conversation window with clickable
-answers, a threat meter and group portraits.
+answers, a threat meter and group portraits. The guide (`/emberkin`) explains all of it, with a search and every command.
 
 - **Team bags** next to your own: with some affection you may look into your companions' bags, later move
   items too. One button sorts their bags and merges stacks.
@@ -88,7 +123,7 @@ answers, a threat meter and group portraits.
 
 <table>
   <tr>
-    <td width="50%"><img src="images/launcher-server.png" alt="Launcher, Server page: database, login server, world server, proxy and Claude chat with state and memory"></td>
+    <td width="50%"><img src="images/launcher-server.png" alt="Launcher, Server page: database, login server, world server, proxy and AI chat with state and memory"></td>
     <td width="50%"><img src="images/launcher-client.png" alt="Launcher, Client page: best settings, Proton version, GameMode, MangoHud and the game's settings"></td>
   </tr>
   <tr>
@@ -96,11 +131,11 @@ answers, a threat meter and group portraits.
     <td>Pick Proton, GameMode and MangoHud; "Best settings" looks at your PC and suggests fitting graphics values.</td>
   </tr>
   <tr>
-    <td><img src="images/launcher-settings.png" alt="Launcher, Settings page: rates for experience, gold and rest"></td>
+    <td><img src="images/launcher-settings.png" alt="Launcher, Settings page: companions, Ember Marks, races and classes, and the shop"></td>
     <td><img src="images/launcher-setup.png" alt="Launcher, Setup page: client folder, Arctium, server address, addon, umu-run, Proton and Wine prefix checked"></td>
   </tr>
   <tr>
-    <td>Rates for experience, gold and rest, and the pace of your companions.</td>
+    <td>Rates, races and classes, co-op, updates and the pace of your companions.</td>
     <td>Setup checks everything and repairs what is missing: client, addon, map data, database.</td>
   </tr>
 </table>
