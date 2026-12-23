@@ -31,11 +31,11 @@ open **Setup → Updates**.
 
 ### Around the campfire
 
-Rio's party is back at camp. Click a companion to inspect their gear, or choose **Equipment**
+Your party is back at camp. Click a companion to inspect their gear, or choose **Equipment**
 next to your hero's class.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/madosa-dev/Emberkin/main/docs/images/0.12.0-beta.6/launcher-camp.png" alt="Rio's lakeside camp with Shadowshield, Bloodbane and Gromarash seated around the fire" width="100%">
+  <img src="https://raw.githubusercontent.com/madosa-dev/Emberkin/main/docs/images/launcher-home.png" alt="The launcher's camp: four companions around the fire below the castle, with their affection and the news" width="100%">
 </p>
 
 ### Inside the armory
@@ -43,5 +43,5 @@ next to your hero's class.
 Drag to turn the character and hover over an item to see its stats.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/madosa-dev/Emberkin/main/docs/images/0.12.0-beta.6/launcher-armory.png" alt="Rio in the armory with the damage, bonuses and durability of his Prospector Axe" width="100%">
+  <img src="https://raw.githubusercontent.com/madosa-dev/Emberkin/main/docs/images/launcher-armory.png" alt="An undead paladin in the armory with the damage, bonuses and durability of the Prospector Axe" width="100%">
 </p>

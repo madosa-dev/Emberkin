@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/emberkin-banner.svg" alt="Emberkin – Solo in the old world, with companions who think for themselves" width="100%">
+  <img src="docs/images/emberkin-banner.png" alt="Emberkin – Solo in the old world, with companions who think for themselves" width="100%">
 </p>
 
 <p align="center">
@@ -60,6 +60,9 @@ All of it in detail: **[Features](docs/features.md)** · What changed lately: **
 <details>
 <summary><b>More screenshots</b></summary>
 <br>
+<p align="center">
+  <img src="docs/images/launcher-armory.png" alt="The armory: an undead paladin, all equipped gear and the tooltip of an axe" width="100%">
+</p>
 <table>
   <tr>
     <td width="50%"><img src="docs/images/launcher-server.png" alt="Launcher, Server page: database, login server, world server, proxy and AI chat with state and memory"></td>
