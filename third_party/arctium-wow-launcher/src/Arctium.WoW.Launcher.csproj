@@ -4,7 +4,7 @@
         <AssemblyName>Arctium WoW Launcher</AssemblyName>
         <ApplicationIcon>logo.ico</ApplicationIcon>
         <OutputType>Exe</OutputType>
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <TreatWarningsAsErrors>True</TreatWarningsAsErrors>
         <AppendTargetFrameworkToOutputPath>False</AppendTargetFrameworkToOutputPath>
         <AppendRuntimeIdentifierToOutputPath>False</AppendRuntimeIdentifierToOutputPath>
@@ -22,16 +22,14 @@
 
         <!-- Native AOT settings -->
         <PublishAot>true</PublishAot>
-        <RootAllApplicationAssemblies>false</RootAllApplicationAssemblies>
         <IlcGenerateCompleteTypeMetadata>false</IlcGenerateCompleteTypeMetadata>
-        <IlcGenerateStackTraceData>false</IlcGenerateStackTraceData>
+        <StackTraceSupport>false</StackTraceSupport>
         <UseSystemResourceKeys>true</UseSystemResourceKeys>
         <EventSourceSupport>false</EventSourceSupport>
         <InvariantGlobalization>true</InvariantGlobalization>
-        <IlcScanReflection>false</IlcScanReflection>
         <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
         <IlcTrimMetadata>true</IlcTrimMetadata>
-        <IlcOptimizationPreference>Speed</IlcOptimizationPreference>
+        <OptimizationPreference>Speed</OptimizationPreference>
         <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
     </PropertyGroup>
 

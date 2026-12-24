@@ -26,6 +26,10 @@ state as uploaded to https://github.com/Worlgun/WoW-Launcher (commit d3bf9caed8c
 5. `src/IO/WinMemory.cs` (2026-12-18): the two "Press any key to exit" waits only wait when there is a console.
    The release workflow builds the configuration `ReleaseSilentMode` (already in the project: `OutputType`
    `WinExe`), so no terminal window opens next to the game, under Windows nor under Wine/Proton.
+6. `src/Arctium.WoW.Launcher.csproj` (2026-12-24): target .NET 11 for Windows x64, keeping the beta4 command-line
+   API. Use the SDK's `StackTraceSupport` and `OptimizationPreference` settings and leave reflection scanning on
+   when trimming Native AOT metadata. The Windows API calls use system DLLs. The launcher checks the server
+   certificate as a TLS client and stores the login token with Windows DPAPI as before.
 
 The release workflow builds it (Native AOT, win-x64, configuration `ReleaseSilentMode`, job `arctium`) into `arctium-win-x64.tar.gz`: the program
 and this license. The Emberkin launcher puts it into the client folder on request (page "Einrichtung"), only
