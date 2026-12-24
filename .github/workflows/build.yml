@@ -396,6 +396,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          repository: madosa-dev/EternityCore
+          ref: ${{ inputs.server_ref }}
+          token: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
+          path: EternityCore
+          sparse-checkout: |
+            contrib/eternity-admin
+            contrib/release
+      - name: Bundle the runtime repair helper from the selected server commit
+        shell: pwsh
+        run: |
+          python -B -c "import sys; sys.path.insert(0, 'EternityCore/contrib/release'); import build_release as b; from pathlib import Path; Path('packaging/windows/update_runtime.pyz').write_bytes(b.windows_helper('HEAD'))"
+          if ($LASTEXITCODE) { throw "Cannot package update_runtime.py" }
       - name: Inno Setup
         shell: pwsh
         run: |

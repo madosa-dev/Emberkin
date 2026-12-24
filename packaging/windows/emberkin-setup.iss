@@ -59,7 +59,7 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
 WelcomeLabel1=Welcome to Emberkin
-WelcomeLabel2=Solo in the old world, with companions who think for themselves.%n%nThis setup downloads the launcher and its runtime (Python, MariaDB, about 55 MB together) from the newest release and sets them up for you. No administrator rights needed.%n%nAfterwards, the launcher sets up the server, database and map data on its "Setup" page. You bring your own WoW client 1.14.2.
+WelcomeLabel2=Solo in the old world, with companions who think for themselves.%n%nAlready installed? Quit Emberkin via Tools > Quit first. Setup repairs the launcher and checks your update channel.%n%nNew here? Setup downloads the launcher and runtime (about 55 MB). No administrator rights needed. The launcher sets up the rest. Bring your own WoW client 1.14.2.
 FinishedHeadingLabel=Emberkin is set up
 FinishedLabelNoIcons=In the launcher, the "Setup" page walks you through the rest: server and database, map data and your client.
 FinishedLabel=In the launcher, the "Setup" page walks you through the rest: server and database, map data and your client.%n%nYou will find Emberkin in the Start menu.
@@ -67,6 +67,9 @@ FinishedLabel=In the launcher, the "Setup" page walks you through the rest: serv
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"
 Name: "lanfirewall"; Description: "Allow hosting on private networks in Windows Firewall (administrator approval required)"; GroupDescription: "Local co-op (only on the host PC):"; Flags: unchecked checkedonce
+
+[Files]
+Source: "update_runtime.pyz"; Flags: dontcopy
 
 [Icons]
 Name: "{userprograms}\Emberkin"; Filename: "{app}\runtime\python\pythonw.exe"; Parameters: """{app}\app\contrib\eternity-launcher\eternity_launcher.py"""; WorkingDir: "{app}"; IconFilename: "{app}\app\contrib\eternity-launcher\icon.ico"; Comment: "Solo in the old world"
@@ -86,6 +89,8 @@ const
 
 var
   DownloadPage: TDownloadWizardPage;
+  RepairPage: TOutputProgressWizardPage;
+  Repair, Bootstrap: Boolean;
   ReleaseVersion, LauncherFile, LauncherSha, RuntimeFile, RuntimeSha: String;
   NewRuntime, DeleteEverything: Boolean;
 
@@ -98,6 +103,7 @@ procedure InitializeWizard;
 begin
   DownloadPage := CreateDownloadPage('Downloading Emberkin', 'The launcher and runtime from the newest release, with checksums.', @OnDownloadProgress);
   DownloadPage.ShowBaseNameInsteadOfUrl := True;
+  RepairPage := CreateOutputProgressPage('Repairing Emberkin', 'Checking your update channel.');
 end;
 
 function FileText(const Path: String): String;
@@ -219,6 +225,39 @@ begin
     SuppressibleMsgBox('tar.exe is missing - it has been part of Windows since Windows 10 version 1803. Please update Windows.', mbCriticalError, MB_OK, IDOK);
 end;
 
+// Restore before even probing Python: a power loss between renames leaves only runtime.old.
+function RestoreRuntime(const Dir: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  if DirExists(Dir + '\runtime') or not DirExists(Dir + '\runtime.old') then
+    Exit;
+  for I := 0 to 5 do
+  begin
+    if RenameFile(Dir + '\runtime.old', Dir + '\runtime') then
+      Exit;
+    if I < 5 then Sleep(1000);
+  end;
+  Result := False;
+end;
+
+function ExistingInstall(const Dir: String): Boolean;
+begin
+  Result := DirExists(Dir + '\runtime') or DirExists(Dir + '\app\contrib\eternity-launcher') or
+    FileExists(Dir + '\run\installed.json') or FileExists(Dir + '\launcher.json');
+end;
+
+function UsablePython(const Dir: String): Boolean;
+var
+  RC: Integer;
+begin
+  Result := FileExists(Dir + '\runtime\python\pythonw.exe') and
+    Exec(Dir + '\runtime\python\python.exe', '-I -B -c "import psutil, pymysql, anthropic"',
+         Dir, SW_HIDE, ewWaitUntilTerminated, RC) and (RC = 0) and
+    Exec(Dir + '\runtime\mariadb\bin\mariadbd.exe', '--no-defaults --version', Dir, SW_HIDE, ewWaitUntilTerminated, RC) and (RC = 0);
+end;
+
 // Ready -> install: is a server running, what does the newest release have, then download what is needed.
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
@@ -236,6 +275,22 @@ begin
     Result := False;
     Exit;
   end;
+  if Pids <> '' then
+  begin
+    SuppressibleMsgBox('Quit Emberkin via Tools > Quit before running Setup.', mbError, MB_OK, IDOK);
+    Result := False;
+    Exit;
+  end;
+  if not RestoreRuntime(Dir) then
+  begin
+    SuppressibleMsgBox('Cannot restore runtime.old. Close Emberkin and try again.', mbError, MB_OK, IDOK);
+    Result := False;
+    Exit;
+  end;
+  Repair := ExistingInstall(Dir);
+  Bootstrap := Repair and not UsablePython(Dir);
+  if Repair and not Bootstrap then
+    Exit;
   DownloadPage.Clear;
   DownloadPage.Add(ReleaseUrl + 'manifest.json', 'manifest.json', '');
   DownloadPage.Show;
@@ -256,9 +311,10 @@ begin
         RaiseException('The release''s manifest.json is incomplete.');
       Log('Release ' + ReleaseVersion + ': ' + LauncherFile + ' ' + LauncherSha + ', ' + RuntimeFile + ' ' + RuntimeSha);
       Installed := FileText(AddBackslash(Dir) + 'run\installed.json');
-      NewRuntime := (JsonValue(Installed, 'runtime', 1) <> RuntimeSha) or not FileExists(AddBackslash(Dir) + 'runtime\python\pythonw.exe');
+      NewRuntime := Bootstrap or (JsonValue(Installed, 'runtime', 1) <> RuntimeSha) or not FileExists(AddBackslash(Dir) + 'runtime\python\pythonw.exe');
       DownloadPage.Clear;
-      DownloadPage.Add(ReleaseUrl + LauncherFile, LauncherFile, LauncherSha);
+      if not Repair then
+        DownloadPage.Add(ReleaseUrl + LauncherFile, LauncherFile, LauncherSha);
       if NewRuntime then
         DownloadPage.Add(ReleaseUrl + RuntimeFile, RuntimeFile, RuntimeSha)
       else
@@ -286,6 +342,56 @@ begin
                  ewWaitUntilTerminated, RC) and (RC = 0);
   if not Result then
     Log('tar ' + Archive + ' -> ' + Target + ': ' + IntToStr(RC));
+end;
+
+function RefreshRuntime(const Dir, Tmp: String): String;
+var
+  Args, Python, MsgPath, Detail: String;
+  Lines: TArrayOfString;
+  RC: Integer;
+  OK: Boolean;
+begin
+  Result := '';
+  MsgPath := Tmp + '\setup-message.txt';
+  DeleteFile(MsgPath);
+  ExtractTemporaryFile('update_runtime.pyz');
+  Args := '-I -B "' + Tmp + '\update_runtime.pyz" "' + Dir + '"';
+  RepairPage.SetText('Checking and downloading the launcher and runtime...', 'This may take several minutes.');
+  RepairPage.Show;
+  try
+    if Bootstrap then
+    begin
+      DelTree(Tmp + '\bootstrap', True, True, True);
+      if not Untar(Tmp + '\' + RuntimeFile, Tmp + '\bootstrap') then
+      begin
+        Result := 'Cannot unpack the temporary runtime. Check free disk space.';
+        Exit;
+      end;
+      Python := Tmp + '\bootstrap\python\python.exe';
+      Args := Args + ' ' + RuntimeSha;
+      OK := True;
+    end
+    else
+    begin
+      DelTree(Tmp + '\python', True, True, True);
+      OK := Exec(Dir + '\runtime\python\python.exe', Args + ' --copy', Tmp, SW_HIDE, ewWaitUntilTerminated, RC) and (RC = 0);
+      Python := Tmp + '\python\python.exe';
+    end;
+    if OK then
+      OK := Exec(Python, Args, Tmp, SW_HIDE, ewWaitUntilTerminated, RC) and (RC = 0);
+    Detail := '';
+    if LoadStringsFromFile(MsgPath, Lines) then
+      if GetArrayLength(Lines) > 0 then Detail := Lines[0];
+    if not OK then
+    begin
+      Result := Detail;
+      if Result = '' then Result := 'Cannot run the Emberkin repair helper (exit ' + IntToStr(RC) + ').';
+    end
+    else if Detail <> '' then
+      SuppressibleMsgBox(Detail, mbInformation, MB_OK, IDOK);
+  finally
+    RepairPage.Hide;
+  end;
 end;
 
 function RecordScript: String;
@@ -322,7 +428,21 @@ begin
     Result := ServerRunning(Others, 'then run the setup again.');
     Exit;
   end;
-  StopLauncher(Pids);
+  if Pids <> '' then
+  begin
+    Result := 'Quit Emberkin via Tools > Quit before running Setup.';
+    Exit;
+  end;
+  if Repair then
+  begin
+    Result := RefreshRuntime(Dir, Tmp);
+    Exit;
+  end;
+  if ExistingInstall(Dir) then
+  begin
+    Result := 'The installation changed. Run Setup again.';
+    Exit;
+  end;
 
   // Unpacked next to its place first (same drive, so it can be renamed in): a failed unpack leaves the
   // installed launcher as it was. Each folder then goes in by renaming, the old one kept until the new one
