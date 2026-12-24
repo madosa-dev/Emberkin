@@ -28,7 +28,9 @@ Everything Emberkin does, in detail. The short version is in the [README](../REA
 - Short orders in group chat or whispers are carried out at once, even without Claude: "stay", "follow",
   "come here", "leave the group for 30 minutes", "share the quest …" or "trade me".
 - They speak up on their own: when a fight gets tight, when they like your new armor, when the gold for the
-  flight runs short.
+  flight runs short. They notice rare creatures, a locked chest nearby, nightfall or a great drop, and ask before they
+  pull a rare.
+- After a long break they welcome you back, sometimes with a memory of a place you share.
 - While you are offline they practice their profession or gather in the wild. Once per game day they send
   you a parcel by mail.
 - One click on **Summon Companions** brings the whole group to you, wherever they are.
@@ -42,6 +44,9 @@ Everything Emberkin does, in detail. The short version is in the [README](../REA
   retreat before everything falls apart.
 - Healers pick spell and rank by the damage that really comes in and by the mana the fight still needs.
   Melee stand behind the target, ranged spread out.
+- “Spread out” sends them to clear the area around you: first what your open quests need, then other hostile
+  creatures. Strong ones go alone, others in pairs. They regroup when you are in danger, mount up or move on.
+- On escort quests one or two companions stay with the person you are protecting, and a healer keeps them alive.
 - They look out for you: a beast you want to tame as a hunter stays alive; as a stealthed rogue you get your
   opener; a camp you sneak around stays undisturbed.
 - Hunter and warlock pets fight along, hold back on pulls and travel with the group.
@@ -99,6 +104,7 @@ to the internet.
 - Abandon a quest and your companions tell you who else has it, and drop it too if you like.
 - When you stand at the quest giver, they hand in their finished quests too. *“Turn in your quests”* in party chat asks
   them to.
+- Ask them where a quest takes you, how many are left or whether you are done.
 - *“What should we do next?”* gets you up to three suggestions with a reason.
 
 ## Life in the world
@@ -107,7 +113,8 @@ to the internet.
   points, class and profession trainers, a crafter and a looter.
 - A shop for gold, professions that grow with your companions, and supplies that refill themselves:
   ammunition for hunters, food and water from the mage.
-- Experience, gold and rested rates are set in the launcher.
+- Play styles **Original**, **Relaxed** and **Fast**, or your own rates for experience, loot, gold, professions,
+  reputation and affinity: launcher → **Settings** → **Rates**.
 
 ## In the client: the PartyBot addon
 
@@ -118,6 +125,7 @@ answers, a threat meter and group portraits. The guide (`/emberkin`) explains al
   items too. One button sorts their bags and merges stacks.
 - **Better gear at a glance:** a green arrow marks items in your bags that are better for your class and role
   than what you wear. The tooltip names the gain, also for quest rewards, loot and links.
+- **Fits your screen:** a companion's sheet, bags and gear list arrange themselves in the free space, down to 1024×768.
 
 ## The launcher
 
@@ -131,7 +139,7 @@ answers, a threat meter and group portraits. The guide (`/emberkin`) explains al
     <td>Pick Proton, GameMode and MangoHud; "Best settings" looks at your PC and suggests fitting graphics values.</td>
   </tr>
   <tr>
-    <td><img src="images/launcher-settings.png" alt="Launcher, Settings page: companions, Ember Marks, races and classes, and the shop"></td>
+    <td><img src="images/launcher-settings.png" alt="Launcher, Settings page: play styles and sliders for experience, loot, gold, professions, reputation and affinity"></td>
     <td><img src="images/launcher-setup.png" alt="Launcher, Setup page: client folder, Arctium, server address, addon, umu-run, Proton and Wine prefix checked"></td>
   </tr>
   <tr>
@@ -144,3 +152,7 @@ answers, a threat meter and group portraits. The guide (`/emberkin`) explains al
 that: create accounts, switch addons on and off, load map data or make it from your own 1.12.1 client, and
 updates that download only the changed parts and back up your characters first. The launcher speaks English
 and German.
+
+**Save game** (**Settings** → **Setup**) puts your characters, companions, affinity, memories, bank, mail and quests into
+one file that another PC can load, Linux or Windows. It can also save weekly on its own. The file holds your login, so keep
+it to yourself. If an installation breaks, running the setup again repairs it.

@@ -48,8 +48,13 @@ Windows: **[Installation](docs/installation.md)**.
   in your team an item would help most.
 - **Quests together** – share a quest and they take it; quest drops for everyone who needs them; the map shows
   what your companions still need and where they can turn in.
+- **“Spread out!”** – send your companions out to clear the area while you quest: first what your quests need, then the
+  rest. They come back when you are in danger.
+- **Your pace** – pick a play style (Original, Relaxed, Fast) or set experience, loot, gold, professions, reputation and
+  affinity yourself.
+- **Your world in one file** – save characters, companions and memories, and load them on another PC, Linux or Windows.
 - **A world that does not feel empty** – helpers for bank, auction house, mail and trainers, supplies that
-  refill themselves, rates you choose.
+  refill themselves.
 - **The PartyBot addon** – a guide that explains everything, a window for each companion with gear, bags, talents and quests, team bags next to
   your own and a green arrow on every upgrade.
 - **A launcher that does the work** – server, updates and backups with one click, best graphics settings for
@@ -69,7 +74,7 @@ All of it in detail: **[Features](docs/features.md)** · What changed lately: **
     <td width="50%"><img src="docs/images/launcher-client.png" alt="Launcher, Client page: best settings, Proton version, GameMode, MangoHud and the game's settings"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/launcher-settings.png" alt="Launcher, Settings page: companions, Ember Marks, races and classes, and the shop"></td>
+    <td><img src="docs/images/launcher-settings.png" alt="Launcher, Settings page: play styles and sliders for experience, loot, gold, professions, reputation and affinity"></td>
     <td><img src="docs/images/launcher-setup.png" alt="Launcher, Setup page: client folder, Arctium, server address, addon, umu-run, Proton and Wine prefix checked"></td>
   </tr>
 </table>
