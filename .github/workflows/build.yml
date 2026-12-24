@@ -202,7 +202,7 @@ jobs:
         continue-on-error: true
         shell: pwsh       # passes MSBuild's /switches as they are (Git Bash would rewrite them)
         run: |
-          cmake --build build --config Release -- /m /nologo /v:minimal `
+          cmake --build build --config Release "--" "/m" "/nologo" "/v:minimal" `
             "/flp:errorsonly;logfile=$env:GITHUB_WORKSPACE\errors.txt" `
             "/flp1:warningsonly;logfile=$env:GITHUB_WORKSPACE\warnings.txt"
       - name: What failed
@@ -235,7 +235,7 @@ jobs:
           $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
           $system = "kernel32|advapi32|user32|gdi32|ws2_32|mswsock|ole32|oleaut32|winmm|dbghelp|crypt32|secur32|shell32|bcrypt|ncrypt|shlwapi|iphlpapi|psapi|version|rpcrt4|ntdll|userenv|dnsapi|wldap32|normaliz|comdlg32"
           $missing = @()
-          foreach ($f in Get-ChildItem $srv -Recurse -Include *.exe, *.dll) {
+          foreach ($f in Get-ChildItem $srv -Recurse -Include '*.exe', '*.dll') {
             $deps = & $dumpbin.FullName /nologo /dependents $f.FullName | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
             if ($LASTEXITCODE -ne 0 -or -not $deps) { throw "Cannot inspect imports of $($f.Name)" }
             if ($deps -match '^libeay32\.dll$') { throw "Old OpenSSL import in $($f.Name)" }
@@ -256,6 +256,12 @@ jobs:
             "{0,-28} {1}" -f $f.Name, ($deps -join " ")
           }
           if ($missing) { $missing; throw "DLLs missing beside the programs" }
+      - name: Test both crypto self-checks and a real SRP6 login against a temporary MariaDB
+        if: steps.build.outcome == 'success'
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          python -B EternityCore/contrib/release/server_smoke.py --server stage/server --mariadb "$env:WIN_MYSQL_DIR" --openssl "$env:OPENSSL_VERSION"
       - name: Package
         if: steps.build.outcome == 'success'
         run: python EternityCore/contrib/release/build_release.py --component server-windows --server-stage stage/server --out dist
@@ -339,7 +345,7 @@ jobs:
           $R = "$PWD\try"
           & "$R\python\python.exe" -c "import pymysql, anthropic, psutil; print('pymysql', pymysql.__version__, 'anthropic', anthropic.__version__, 'psutil', psutil.__version__)"
           & "$R\mariadb\bin\mariadbd.exe" --version
-          & "$R\mariadb\bin\mariadb-install-db.exe" "--datadir=$PWD\db" --port=3399 --password=try-only | Out-Host
+          & "$R\mariadb\bin\mariadb-install-db.exe" "--datadir=$PWD\db" "--port=3399" "--password=try-only" | Out-Host
           $p = Start-Process -FilePath "$R\mariadb\bin\mariadbd.exe" -ArgumentList "--defaults-file=$PWD\db\my.ini", "--console" -PassThru -NoNewWindow
           for ($i = 0; $i -lt 60; $i++) { try { (New-Object Net.Sockets.TcpClient "127.0.0.1", 3399).Close(); break } catch { Start-Sleep 1 } }
           & "$R\python\python.exe" -c "import pymysql; c = pymysql.connect(host='127.0.0.1', port=3399, user='root', password='try-only'); cur = c.cursor(); cur.execute('SELECT VERSION()'); print('connected:', cur.fetchone()[0])"
@@ -367,7 +373,7 @@ jobs:
         run: |
           dotnet publish third_party/arctium-wow-launcher/src/Arctium.WoW.Launcher.csproj -c ReleaseSilentMode -p:Platform=x64 -o out --nologo
           if (-not (Test-Path "out/Arctium WoW Launcher.exe")) { Get-ChildItem out; throw "no program built" }
-          Get-Item "out/Arctium WoW Launcher.exe" | Select-Object Name, Length
+          Get-Item "out/Arctium WoW Launcher.exe" | Select-Object -Property 'Name', 'Length'
       - name: It starts (options page) and is not the discontinued one
         shell: pwsh
         run: |
