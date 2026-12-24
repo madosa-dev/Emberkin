@@ -8,7 +8,8 @@
 #
 # and for Windows (parts=windows, also in all):
 #   runtime-windows   Python with pymysql + anthropic + psutil, MariaDB (winx64)
-#   server-windows    mangosd.exe, realmd.exe, extractors with Visual Studio 2022, against MariaDB's client, with
+#   server-windows    mangosd.exe, realmd.exe, extractors with Visual Studio 2022, against MariaDB's client and an
+#                     OpenSSL built here from its release source (tools/build_openssl.py), started once, with
 #                     the Visual C++ runtime beside them (a fresh Windows has none)
 #   proxy-windows     HermesProxy.exe (self-contained single file, published from Linux)
 #
