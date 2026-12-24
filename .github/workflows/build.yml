@@ -163,6 +163,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: tools
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
           repository: madosa-dev/EternityCore
           ref: ${{ inputs.server_ref }}
           token: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
@@ -170,6 +174,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.13"
+      - name: Build OpenSSL from verified upstream source with RC4 built in
+        run: python tools/build_openssl.py
       - name: MariaDB's client (include/mysql, libmariadb), checked against mariadb.org's sha256
         shell: python
         run: |
@@ -189,7 +195,7 @@ jobs:
         shell: bash
         run: |
           cmake -S EternityCore -B build -G "Visual Studio 17 2022" -A x64 \
-            -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/stage/server" -DWIN_MYSQL_DIR="$WIN_MYSQL_DIR" \
+            -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/stage/server" -DWIN_MYSQL_DIR="$WIN_MYSQL_DIR" -DWIN_OPENSSL_DIR="$WIN_OPENSSL_DIR" \
             -DBUILD_EXTRACTORS=ON -DUSE_SCRIPTS=ON -DENABLE_MAILSENDER=OFF -DBUILD_WARNINGS_AS_ERROR=OFF
       - name: Build
         id: build
@@ -219,6 +225,7 @@ jobs:
                  Sort-Object FullName -Descending | Select-Object -First 1
           "Visual C++ runtime: $($crt.FullName)"
           $srv = "$env:GITHUB_WORKSPACE\stage\server"
+          Copy-Item "$env:WIN_OPENSSL_DIR/OpenSSL-*.txt" $srv
           foreach ($dir in $srv, "$srv\Extractors") {
             foreach ($d in "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll") { Copy-Item "$($crt.FullName)\$d" $dir -Force }
           }
@@ -230,6 +237,18 @@ jobs:
           $missing = @()
           foreach ($f in Get-ChildItem $srv -Recurse -Include *.exe, *.dll) {
             $deps = & $dumpbin.FullName /nologo /dependents $f.FullName | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
+            if ($LASTEXITCODE -ne 0 -or -not $deps) { throw "Cannot inspect imports of $($f.Name)" }
+            if ($deps -match '^libeay32\.dll$') { throw "Old OpenSSL import in $($f.Name)" }
+            if ($f.Name -in 'mangosd.exe', 'realmd.exe' -and $deps -notcontains 'libcrypto-3-x64.dll') {
+              throw "Missing OpenSSL 3 import in $($f.Name)"
+            }
+            # The MariaDB connector uses Schannel. A dependency on our DLL would need review.
+            if ($f.Name -eq 'libmariadb.dll' -and $deps -match '^lib(crypto|ssl)') {
+              throw "MariaDB now imports OpenSSL"
+            }
+            if ($f.DirectoryName -eq "$srv\Extractors" -and $deps -contains 'libcrypto-3-x64.dll') {
+              Copy-Item "$srv\libcrypto-3-x64.dll" $f.DirectoryName -Force
+            }
             foreach ($d in $deps) {
               if ($d -match '^(api-ms-win|ext-ms-win)' -or $d -match "^($system)\.dll$") { continue }
               if (-not (Test-Path (Join-Path $f.DirectoryName $d))) { $missing += "$($f.Name) -> $d" }
