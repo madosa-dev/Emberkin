@@ -30,6 +30,14 @@ state as uploaded to https://github.com/Worlgun/WoW-Launcher (commit d3bf9caed8c
    API. Use the SDK's `StackTraceSupport` and `OptimizationPreference` settings and leave reflection scanning on
    when trimming Native AOT metadata. The Windows API calls use system DLLs. The launcher checks the server
    certificate as a TLS client and stores the login token with Windows DPAPI as before.
+7. `src/CustomFileMappings.cs`, `src/ModLoader.cs`, launcher options and build configurations (2026-12-25).
+   All builds accept `--custom-files <dir>` and carry the marker `EMBERKIN-CUSTOM-FILES-1`. The two special
+   custom file builds are retired. Without the option the launcher leaves custom files alone.
+   Put UTF-8 lists in `<dir>/mappings/*.txt`, one `fileId;relative/path` per line. For example, `123;hd/123.blp`
+   selects `<dir>/files/hd/123.blp`. The first valid entry for each ID wins in filename order. Invalid rows,
+   missing files and links are skipped. If the pack is empty or the client lacks any required pattern, the
+   game starts without overrides. The three changes are applied together after checking the lookup table
+   and code writes. Run `dotnet run --project tests` here to test with temporary files and a simulated client.
 
 The release workflow builds it (Native AOT, win-x64, configuration `ReleaseSilentMode`, job `arctium`) into `arctium-win-x64.tar.gz`: the program
 and this license. The Emberkin launcher puts it into the client folder on request (page "Einrichtung"), only

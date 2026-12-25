@@ -209,7 +209,7 @@ class WinMemory
         return QueuePatch(patchOffset + offsetBase, patch, patchName, printInfo);
     }
 
-    bool RemapAndPatch(nint viewAddress, int viewSize)
+    bool RemapAndPatch(nint viewAddress, int viewSize, Action<byte[]> customFiles)
     {
         // Suspend before remapping to prevent crashes.
         NtSuspendProcess(_processHandle);
@@ -236,6 +236,7 @@ class WinMemory
                     {
                         // Apply our patches.
                         ApplyPatches(true);
+                        customFiles?.Invoke(Data);
 
                         nint viewBase2 = 0;
 
@@ -246,7 +247,7 @@ class WinMemory
                         if (result == NtStatus.Success)
                         {
                             // Write our patched data trough the writable view to the memory.
-                            if (WriteProcessMemory(_processHandle, viewBase2, Data, viewSize, out var dummy))
+                            if (WriteProcessMemory(_processHandle, viewBase2, Data, viewSize, out var written) && written == (nuint)viewSize)
                             {
                                 // Unmap them writeable view, it's not longer needed.
                                 NtUnmapViewOfSection(_processHandle, viewBase2);
@@ -266,6 +267,10 @@ class WinMemory
                     }
 
                     Console.WriteLine("Error while mapping the view with the given protection.");
+                    // Once the original view is gone, never run a partial custom
+                    // patch. LaunchGame terminates the failed launch on false.
+                    if (customFiles != null)
+                        return false;
                 }
             }
             finally
@@ -311,7 +316,7 @@ class WinMemory
         }
     }
 
-    public bool RemapAndPatch(bool remap)
+    public bool RemapAndPatch(bool remap, Action<byte[]> customFiles)
     {
         if (!remap)
         {
@@ -320,7 +325,7 @@ class WinMemory
         }
 
         if (VirtualQueryEx(_processHandle, BaseAddress, out var mbi, MemoryBasicInformation.Size) != 0)
-            return RemapAndPatch(mbi.BaseAddress, (int)mbi.RegionSize);
+            return RemapAndPatch(mbi.BaseAddress, (int)mbi.RegionSize, customFiles);
 
         return false;
     }

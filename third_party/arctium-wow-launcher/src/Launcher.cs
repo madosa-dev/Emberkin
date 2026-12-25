@@ -172,6 +172,9 @@ static class Launcher
         Console.WriteLine();
         Console.ResetColor();
 
+        var directory = commandLineResult.GetValueForOption(LaunchOptions.CustomFiles);
+        var mappings = directory == null ? null : CustomFileMappings.Read(directory);
+
         var startupInfo = new StartupInfo();
         var processInfo = new ProcessInformation();
 
@@ -252,13 +255,8 @@ static class Launcher
 
                     NativeWindows.NtResumeProcess(processInfo.ProcessHandle);
 
-                    // Enable anti crash in dev mode, custom file mode or static auth seed mode.
-#if CUSTOM_FILES
-                    var antiCrash = true;
-#else
                     var antiCrash = legacyCertMode || commandLineResult.HasOption(LaunchOptions.UseStaticAuthSeed) ||
                                 commandLineResult.GetValueForOption(LaunchOptions.DevMode) && LaunchOptions.IsDevModeAllowed;
-#endif
 
                     WaitForUnpack(ref processInfo, memory, ref mbi, gameAppData, antiCrash);
 
@@ -296,30 +294,21 @@ static class Launcher
                             memory.QueuePatch(authSeedFunctionOffset, Patches.Windows.AuthSeed, "CustomAuthSeedFunction")
                         }, CancellationTokenSource.Token);
                     }
-#if CUSTOM_FILES
-                    Task.WaitAll(new[]
+
+                    var customFiles = mappings is { Count: > 0 }
+                        ? ModLoader.Prepare(memory.Data, memory.BaseAddress, processInfo.ProcessHandle, mappings, clientVersion.Major == 10)
+                        : null;
+
+                    // Only opt into remapping on other clients if the pack is ready.
+                    if (customFiles != null && !antiCrash)
                     {
-                        (clientVersion is (10, _, _, _))
-                            ? memory.QueuePatch(Patterns.Windows.LoadByFileIdAlternate, Patches.Windows.NoJump, "LoadByFileId", 3)
-                            : memory.QueuePatch(Patterns.Windows.LoadByFileId, Patches.Windows.NoJump, "LoadByFileId", 6),
-
-                        (clientVersion is (10, _, _, _))
-                            ? memory.QueuePatch(Patterns.Windows.LoadByFilePathAlternate, Patches.Windows.NoJump, "LoadByFilePath", 3)
-                            : memory.QueuePatch(Patterns.Windows.LoadByFilePath, Patches.Windows.NoJump, "LoadByFilePath", 3)
-                    }, CancellationTokenSource.Token);
-
-                    var (idAlloc, stringAlloc) = ModLoader.LoadFileMappings(processInfo.ProcessHandle);
-
-                    if (idAlloc != 0 && stringAlloc != 0)
-                    {
-                        if (!ModLoader.HookClient(memory, processInfo.ProcessHandle, idAlloc, stringAlloc))
-                            return false;
+                        PrepareAntiCrash(memory, ref mbi, ref processInfo);
+                        antiCrash = true;
                     }
-#endif
 
                     NativeWindows.NtResumeProcess(processInfo.ProcessHandle);
 
-                    if (memory.RemapAndPatch(antiCrash))
+                    if (memory.RemapAndPatch(antiCrash, customFiles))
                     {
                         Console.WriteLine("Done :) ");
 

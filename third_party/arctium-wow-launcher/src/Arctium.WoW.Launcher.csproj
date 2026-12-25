@@ -17,7 +17,7 @@
         <RuntimeIdentifier>win-x64</RuntimeIdentifier>
         <ImplicitUsings>enable</ImplicitUsings>
         <DefineConstants>$(DefineConstants);$(Platform)</DefineConstants>
-        <Configurations>Debug;Release;ReleaseSilentMode;ReleaseCustomFiles;ReleaseCustomFilesSilentMode</Configurations>
+        <Configurations>Debug;Release;ReleaseSilentMode</Configurations>
         <Optimize>True</Optimize>
 
         <!-- Native AOT settings -->
@@ -34,7 +34,6 @@
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)'=='Debug'">
-        <DefineConstants>$(DefineConstants);$(Platform);CUSTOM_FILES</DefineConstants>
         <Optimize>False</Optimize>
     </PropertyGroup>
 
@@ -43,21 +42,8 @@
         <DebugSymbols>false</DebugSymbols>
     </PropertyGroup>
 
-    <PropertyGroup Condition="'$(Configuration)'=='ReleaseCustomFiles'">
-        <DefineConstants>$(DefineConstants);$(Platform);CUSTOM_FILES</DefineConstants>
-        <DebugType>none</DebugType>
-        <DebugSymbols>false</DebugSymbols>
-    </PropertyGroup>
-
     <PropertyGroup Condition="'$(Configuration)'=='ReleaseSilentMode'">
         <OutputType>WinExe</OutputType>
-        <DebugType>none</DebugType>
-        <DebugSymbols>false</DebugSymbols>
-    </PropertyGroup>
-
-    <PropertyGroup Condition="'$(Configuration)'=='ReleaseCustomFilesSilentMode'">
-        <OutputType>WinExe</OutputType>
-        <DefineConstants>$(DefineConstants);$(Platform);CUSTOM_FILES</DefineConstants>
         <DebugType>none</DebugType>
         <DebugSymbols>false</DebugSymbols>
     </PropertyGroup>
