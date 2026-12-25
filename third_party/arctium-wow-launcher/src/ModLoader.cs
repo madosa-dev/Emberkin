@@ -26,6 +26,18 @@ static class ModLoader
             return null;
         }
 
+        // The first match is the one known to work; more than one is worth knowing when a client misbehaves.
+        foreach (var (name, pattern, first) in new[]
+        {
+            ("LoadByFileId", alternate ? Patterns.Windows.LoadByFileIdAlternate : Patterns.Windows.LoadByFileId, byId),
+            ("LoadByFilePath", alternate ? Patterns.Windows.LoadByFilePathAlternate : Patterns.Windows.LoadByFilePath, byPath),
+            ("CustomFileIdHook", Patterns.Windows.CustomFileIdHook, hook)
+        })
+        {
+            if (image.FindPattern(pattern, first + 1L, 0L) != 0)
+                Console.WriteLine($"{name} matches more than once. Using the first.");
+        }
+
         byId += alternate ? 3 : 6;
         byPath += 3;
         var originalId = image.AsSpan(byId, Patches.Windows.NoJump.Length).ToArray();

@@ -33,7 +33,7 @@ static class CustomFileMappings
         }
         catch (Exception ex) when (IsInputError(ex))
         {
-            Console.WriteLine($"Cannot read custom files from '{directory}': {ex.Message}");
+            Console.WriteLine($"Cannot read custom files: {ex.Message}");
         }
 
         if (entries.Count == 0)
@@ -105,6 +105,10 @@ static class CustomFileMappings
 
         if (!File.Exists(path))
             throw new FileNotFoundException($"Not a file: '{path}'.");
+
+        // MAX_PATH: how the client treats a longer one is unknown.
+        if (Encoding.UTF8.GetByteCount(path) > 259)
+            throw new InvalidDataException($"Path too long: '{path}'.");
 
         return path;
     }
