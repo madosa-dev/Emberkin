@@ -23,6 +23,11 @@ static class LaunchOptions
     // Emberkin: log in from the Emberkin launcher (Misc/LauncherLogin.cs).
     public static Option<string> LauncherLoginToken = new("--launcher-login", "Emberkin: the login text for the client's launcher login (-launcherlogin).");
 
+    public static Option<string> CustomFiles = new("--custom-files", "Emberkin: read mappings/*.txt and files/ from this directory.")
+    {
+        ArgumentHelpName = "dir"
+    };
+
     // Game command line options.
     public static Option<string> GameConfig = new("-config", () => "Config.wtf");
 
@@ -46,7 +51,8 @@ static class LaunchOptions
         CdnRegion,
         GameConfig,
         SkipConnectionPatching,
-        LauncherLoginToken
+        LauncherLoginToken,
+        CustomFiles
     };
 
     static Command ConfigureCommandLine(Command rootCommand)

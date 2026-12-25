@@ -1,0 +1,139 @@
+global using System.Text;
+global using Arctium.WoW.Launcher.Constants;
+global using Arctium.WoW.Launcher.Misc;
+using Arctium.WoW.Launcher;
+using Patterns = Arctium.WoW.Launcher.Patterns.Windows;
+
+static void Check(bool success, string message)
+{
+    if (!success)
+        throw new Exception(message);
+}
+
+var root = Directory.CreateTempSubdirectory("Arctium Jörg ").FullName;
+try
+{
+    var files = Path.Combine(root, "files");
+    var mappings = Path.Combine(root, "mappings");
+    Check(CustomFileMappings.Read(root).Count == 0 && !Directory.Exists(files) && !Directory.Exists(mappings),
+        "Missing directories must stay missing");
+    var hd = Directory.CreateDirectory(Path.Combine(files, "Böden")).FullName;
+    Directory.CreateDirectory(mappings);
+    Check(CustomFileMappings.Read(root).Count == 0, "Empty pack");
+
+    var first = Path.Combine(hd, "Éins.blp");
+    var second = Path.Combine(files, "two.blp");
+    File.WriteAllBytes(first, []);
+    File.WriteAllBytes(second, []);
+    File.WriteAllBytes(Path.Combine(root, "outside.blp"), []);
+    File.WriteAllText(Path.Combine(mappings, "b.txt"), "10;two.blp\n11;two.blp");
+    var map = Path.Combine(mappings, "a.txt");
+    File.WriteAllLines(map, [
+        "", "invalid", "not-a-number;two.blp", "-2;two.blp", "2147483648;two.blp", "7;",
+        "10;missing.blp", "10;Böden/Éins.blp", "12;../outside.blp", @"13;Böden\..\..\outside.blp",
+        $"14;{second}", "15;Böden", "16;two.blp;extra", "17;two.blp:stream", "18;two.blp\0",
+        "24\0;two.blp", "19;link.blp", "20;nested/outside.blp", "21;two.blp", "22;two.blp"
+    ], Encoding.UTF8);
+    using (var stream = File.Open(map, FileMode.Append))
+        stream.Write([0xff, 0x0a, .. "23;Böden\\Éins.blp"u8]);
+    if (!OperatingSystem.IsWindows()) // Windows may require elevation for symlinks.
+    {
+        File.CreateSymbolicLink(Path.Combine(files, "link.blp"), Path.Combine(root, "outside.blp"));
+        Directory.CreateSymbolicLink(Path.Combine(files, "nested"), root);
+    }
+
+    var entries = CustomFileMappings.Read(root);
+    Check(entries.Count == 5 && entries[10] == first && entries[11] == second && entries[23] == first,
+        "Expected only valid rows, first valid ID wins, both path separators work");
+    var address = (nint)0x1234 << 32;
+    var buffer = CustomFileMappings.Encode(entries, address, CustomFileMappings.Size(entries));
+    var offset = entries.Count * 12;
+    for (var i = 0; i < entries.Count; i++)
+    {
+        var path = entries[BitConverter.ToInt32(buffer, i * 12)];
+        Check(BitConverter.ToInt64(buffer, i * 12 + 4) == address + offset, "Pointer not at string start");
+        var end = Array.IndexOf(buffer, (byte)0, offset);
+        Check(Encoding.UTF8.GetString(buffer, offset, end - offset) == path, "UTF-8 path or terminator");
+        offset = end + 1;
+    }
+    Check(buffer.Length == offset, "Wrong table size");
+
+    // A shared string exercises the byte limit without allocating gigabytes.
+    var longPath = new string('a', 32768);
+    var oversized = Enumerable.Range(1, 65536).ToDictionary(id => id, _ => longPath);
+    Check(ModLoader.Prepare([], address, 0, [], false) == null, "Empty pack");
+    try
+    {
+        CustomFileMappings.Size(oversized);
+        throw new Exception("Oversized table accepted");
+    }
+    catch (OverflowException) { }
+
+    // Mock image only. A missing pattern or a short write must leave all three sites intact.
+    foreach (var alternate in new[] { false, true })
+    {
+        var image = new byte[256];
+        var sites = new[] { alternate ? Patterns.LoadByFileIdAlternate : Patterns.LoadByFileId,
+            alternate ? Patterns.LoadByFilePathAlternate : Patterns.LoadByFilePath, Patterns.CustomFileIdHook };
+        for (var i = 0; i < sites.Length; i++)
+            sites[i].Select(value => (byte)value).ToArray().CopyTo(image, 64 * (i + 1));
+
+        foreach (var missing in new[] { 64, 128, 192 })
+        {
+            var incomplete = image.ToArray();
+            incomplete[missing] = 0;
+            Check(ModLoader.Prepare(incomplete, address, 0, entries, alternate) == null && NativeWindows.Allocations == 0,
+                "Missing pattern must disable all custom patches before allocation");
+        }
+
+        NativeWindows.ShortWrite = true;
+        Check(ModLoader.Prepare(image, address, 0, entries, alternate) == null && NativeWindows.Allocations == 0,
+            "Short write must release both blocks");
+        NativeWindows.ShortWrite = false;
+        var apply = ModLoader.Prepare(image, address, 0, entries, alternate);
+        var changed = image.ToArray();
+        changed[192]++;
+        var before = changed.ToArray();
+        apply(changed);
+        Check(changed.SequenceEqual(before) && NativeWindows.Allocations == 0, "Changed hook must skip the whole group");
+
+        ModLoader.Prepare(image, address, 0, entries, alternate)(image);
+        Check(BitConverter.ToInt32(image, alternate ? 67 : 70) == 0 && BitConverter.ToInt32(image, 131) == 0 &&
+            image[193] == 0xb8 && NativeWindows.Allocations == 2, "All three sites must change together");
+        NativeWindows.Allocations = 0;
+    }
+    Console.WriteLine("Custom file tests passed.");
+}
+finally
+{
+    Directory.Delete(root, true);
+}
+
+static class NativeWindows
+{
+    public static bool ShortWrite;
+    public static int Allocations;
+
+    public static nint VirtualAllocEx(nint process, nint address, uint length, uint flags, uint protection)
+        => ++Allocations;
+
+    public static bool WriteProcessMemory(nint process, nint address, byte[] data, int length, out nuint written)
+    {
+        written = (nuint)(ShortWrite && address == 2 ? length - 1 : length);
+        return true;
+    }
+
+    public static bool VirtualProtectEx(nint process, nint address, uint length, uint protection, out uint old)
+    {
+        old = (uint)MemProtection.ReadWrite;
+        return protection == (uint)(address == 1 ? MemProtection.ReadOnly : MemProtection.ExecuteRead);
+    }
+
+    public static bool FlushInstructionCache(nint process, nint address, uint length) => address == 2;
+
+    public static bool VirtualFreeEx(nint process, nint address, nuint length, uint flags)
+    {
+        Allocations--;
+        return true;
+    }
+}

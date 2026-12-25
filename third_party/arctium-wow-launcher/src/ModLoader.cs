@@ -3,12 +3,127 @@
 
 namespace Arctium.WoW.Launcher;
 
-class ModLoader
+static class ModLoader
 {
-    static readonly HashSet<uint> _loadedFileIds = new();
+    const string Marker = "EMBERKIN-CUSTOM-FILES-1";
+    const int HookSize = 13;
 
-    public static bool HookClient(WinMemory memory, nint processHandle, nint idAlloc, nint stringAlloc)
+    // QueuePatch(pattern) cancels the entire launch on a miss. Resolve all three
+    // sites first and only publish them together in the final remap buffer.
+    public static Action<byte[]> Prepare(byte[] image, nint baseAddress, nint process,
+        Dictionary<int, string> entries, bool alternate)
     {
+        if (entries.Count == 0)
+            return null;
+
+        var byId = (int)image.FindPattern(alternate ? Patterns.Windows.LoadByFileIdAlternate : Patterns.Windows.LoadByFileId);
+        var byPath = (int)image.FindPattern(alternate ? Patterns.Windows.LoadByFilePathAlternate : Patterns.Windows.LoadByFilePath);
+        var hook = (int)image.FindPattern(Patterns.Windows.CustomFileIdHook);
+        if (byId == 0 || byPath == 0 || hook == 0)
+        {
+            var missing = byId == 0 ? "LoadByFileId" : byPath == 0 ? "LoadByFilePath" : "CustomFileIdHook";
+            Console.WriteLine($"No {missing} pattern. Starting without custom files.");
+            return null;
+        }
+
+        // The first match is the one known to work; more than one is worth knowing when a client misbehaves.
+        foreach (var (name, pattern, first) in new[]
+        {
+            ("LoadByFileId", alternate ? Patterns.Windows.LoadByFileIdAlternate : Patterns.Windows.LoadByFileId, byId),
+            ("LoadByFilePath", alternate ? Patterns.Windows.LoadByFilePathAlternate : Patterns.Windows.LoadByFilePath, byPath),
+            ("CustomFileIdHook", Patterns.Windows.CustomFileIdHook, hook)
+        })
+        {
+            if (image.FindPattern(pattern, first + 1L, 0L) != 0)
+                Console.WriteLine($"{name} matches more than once. Using the first.");
+        }
+
+        byId += alternate ? 3 : 6;
+        byPath += 3;
+        var originalId = image.AsSpan(byId, Patches.Windows.NoJump.Length).ToArray();
+        var originalPath = image.AsSpan(byPath, Patches.Windows.NoJump.Length).ToArray();
+        var originalHook = image.AsSpan(hook, HookSize).ToArray();
+
+        nint table = 0, code = 0;
+        try
+        {
+            var size = CustomFileMappings.Size(entries);
+            table = Allocate(process, size);
+            WriteBlock(process, table, CustomFileMappings.Encode(entries, table, size), MemProtection.ReadOnly);
+
+            var trampoline = BuildTrampoline(table, entries.Count, originalHook, baseAddress + hook + HookSize);
+            code = Allocate(process, trampoline.Length);
+            WriteBlock(process, code, trampoline, MemProtection.ExecuteRead);
+            var jump = Jump(code);
+
+            return data =>
+            {
+                // The client ran between snapshots. Never write into a changed
+                // site or split these patches across different memory regions.
+                if (!Unchanged(data, byId, originalId) || !Unchanged(data, byPath, originalPath) ||
+                    !Unchanged(data, hook, originalHook))
+                {
+                    Release(process, table, code);
+                    Console.WriteLine("Client code changed. Starting without custom files.");
+                    return;
+                }
+
+                Patches.Windows.NoJump.CopyTo(data, byId);
+                Patches.Windows.NoJump.CopyTo(data, byPath);
+                jump.CopyTo(data, hook);
+                Console.WriteLine($"Loaded {entries.Count} custom file mappings ({Marker}).");
+            };
+        }
+        catch (Exception ex) when (ex is IOException or OverflowException or OutOfMemoryException)
+        {
+            Release(process, table, code);
+            Console.WriteLine($"Starting without custom files: {ex.Message}");
+            return null;
+        }
+    }
+
+    static bool Unchanged(byte[] data, int offset, byte[] original) =>
+        offset <= data.Length - original.Length && data.AsSpan(offset, original.Length).SequenceEqual(original);
+
+    static nint Allocate(nint process, int size)
+    {
+        var address = NativeWindows.VirtualAllocEx(process, 0, (uint)size,
+            (uint)(MemState.Reserve | MemState.Commit), (uint)MemProtection.ReadWrite);
+        if (address == 0)
+            throw new IOException("Cannot allocate custom file memory.");
+
+        return address;
+    }
+
+    static void WriteBlock(nint process, nint address, byte[] data, MemProtection protection)
+    {
+        var length = (uint)data.Length;
+        if (!NativeWindows.WriteProcessMemory(process, address, data, data.Length, out var written) || written != length ||
+            !NativeWindows.VirtualProtectEx(process, address, length, (uint)protection, out _) ||
+            (protection == MemProtection.ExecuteRead && !NativeWindows.FlushInstructionCache(process, address, length)))
+            throw new IOException("Cannot write or protect custom file memory.");
+    }
+
+    static void Release(nint process, nint table, nint code)
+    {
+        const uint memRelease = 0x8000;
+        if (code != 0)
+            NativeWindows.VirtualFreeEx(process, code, 0, memRelease);
+        if (table != 0)
+            NativeWindows.VirtualFreeEx(process, table, 0, memRelease);
+    }
+
+    static byte[] Jump(nint destination)
+    {
+        var jump = new byte[] { 0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xE0, 0x90 };
+        BitConverter.TryWriteBytes(jump.AsSpan(2), (long)destination);
+        return jump;
+    }
+
+    static byte[] BuildTrampoline(nint table, int count, byte[] original, nint continuation)
+    {
+        // Keep Arctium's linear lookup: 320 packed records occupy just 3840
+        // contiguous bytes. Negative IDs branch to the original instructions.
         var asm = new byte[]
         {
             0x85, 0xD2, 0x0F, 0x88, 0x72, 0xAF, 0xFF, 0xFF, 0x33, 0xC0,
@@ -18,172 +133,9 @@ class ModLoader
             0xEB, 0x33, 0xC0, 0xC3, 0x4A, 0x8B, 0x44, 0x09, 0x04, 0xC3
         };
 
-        var trampolineInjectAddress = NativeWindows.VirtualAllocEx(processHandle, IntPtr.Zero, (uint)asm.Length + 32, 0x00001000, (uint)MemProtection.ExecuteRead);
-        var hookInstructions = new byte[] { 0x48, 0xB8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE0, 0x90 };
-
-        // Copy the asm code address.
-        Buffer.BlockCopy(BitConverter.GetBytes(trampolineInjectAddress), 0, hookInstructions, 2, 8);
-
-        // Inside the file load func!!!
-        var hookAddress = memory.Data.FindPattern(Patterns.Windows.CustomFileIdHook);
-
-        if (hookAddress == 0)
-            throw new InvalidDataException("CustomFileIdHook");
-
-        // Read original data from the hook function.
-        var originalBytes = memory.Read(memory.BaseAddress + hookAddress, 13);
-
-        // Apply the hook.
-        memory.QueuePatch(hookAddress, hookInstructions, "CustomFileIdHook");
-
-        // Copy count bytes.
-        Buffer.BlockCopy(BitConverter.GetBytes(_loadedFileIds.Count), 0, asm, 35, 4);
-
-        // Copy mapping ptr bytes.
-        Buffer.BlockCopy(BitConverter.GetBytes(idAlloc), 0, asm, 12, 8);
-
-        // Calculate the jump address bytes.
-        var trampolineJmpAddress = (uint)(trampolineInjectAddress + asm.Length - (trampolineInjectAddress + 2) - 6);
-
-        // Copy trampoline bytes.
-        Buffer.BlockCopy(BitConverter.GetBytes(trampolineJmpAddress), 0, asm, 4, 4);
-
-        memory.Write(trampolineInjectAddress, asm);
-
-        var jmpInstruction = new byte[] { 0x48, 0xB8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE0, 0x90 };
-
-        // Copy the address where we continue to the jump instruction set.
-        Buffer.BlockCopy(BitConverter.GetBytes((ulong)(hookAddress + memory.BaseAddress + 13)), 0, jmpInstruction, 2, 8);
-
-        memory.Write(trampolineInjectAddress + asm.Length, originalBytes.Concat(jmpInstruction).ToArray());
-
-        return true;
-    }
-
-    public static (nint idAlloc, nint stringAlloc) LoadFileMappings(nint processHandle)
-    {
-        var loadedMappings = new List<(byte[] fileId, byte[] path, uint StringPos)>();
-        var count = 0u;
-        var localStringLength = 0u;
-
-        Console.WriteLine();
-        Console.WriteLine($"Loading file mappings from '{AppDomain.CurrentDomain.BaseDirectory}files':");
-
-        Directory.CreateDirectory($"{AppDomain.CurrentDomain.BaseDirectory}mappings");
-
-        // Add all file mappings
-        foreach (var f in Directory.EnumerateFiles($"{AppDomain.CurrentDomain.BaseDirectory}mappings", "*.txt", SearchOption.TopDirectoryOnly))
-        {
-            Console.ForegroundColor = ConsoleColor.DarkYellow;
-            Console.ForegroundColor = ConsoleColor.Gray;
-            Console.Write($"- {new FileInfo(f).Name}");
-
-            try
-            {
-                GetFileMappingData(loadedMappings, out var localCount, ref localStringLength, f);
-
-                count += localCount;
-
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine(" (Done)");
-                Console.ForegroundColor = ConsoleColor.Gray;
-            }
-            catch (Exception ex)
-            {
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine(" (Failed)");
-                Console.ForegroundColor = ConsoleColor.Gray;
-
-                Console.WriteLine(ex);
-                Console.WriteLine(ex.StackTrace);
-            }
-        }
-
-        Console.WriteLine();
-
-        // Just startup without doing anything.
-        if (loadedMappings.Count == 0)
-        {
-            Console.WriteLine("No custom files.");
-        }
-        else
-        {
-            Console.ForegroundColor = ConsoleColor.DarkGreen;
-            Console.WriteLine($"Loaded {loadedMappings.Count} file mappings.");
-            Console.ForegroundColor = ConsoleColor.Gray;
-            Console.WriteLine();
-
-            // Allocate file mapping data.
-            return AllocateFileMapping(processHandle, loadedMappings, count, localStringLength);
-        }
-
-        return default;
-    }
-
-    static void GetFileMappingData(List<(byte[] fileId, byte[] path, uint StringPos)> loadedMappings, out uint count, ref uint stringLength, string mappingFile)
-    {
-        var mappings = File.ReadAllLines(mappingFile).Where(s => s.Trim() != "")
-            .Select(s => s.ToLowerInvariant().Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
-            .ToLookup(k => k[1], k => k[0]);
-
-        var filesDir = $@"{AppDomain.CurrentDomain.BaseDirectory}files";
-
-        // Create if it doesn't exist.
-        Directory.CreateDirectory(filesDir);
-
-        Console.WriteLine();
-
-        foreach (var f in Directory.EnumerateFiles(filesDir, "*", SearchOption.AllDirectories))
-        {
-            // Get the sub path inside the files folder.
-            var filesDirLength = Encoding.UTF8.GetByteCount(filesDir);
-            var pathBytes = Encoding.UTF8.GetBytes(f);
-            var path = Encoding.UTF8.GetString(pathBytes.Skip(filesDirLength + 1).ToArray()).Replace("\\", "/").ToLowerInvariant();
-
-            foreach (var fileId in mappings[path])
-            {
-                var id = uint.Parse(fileId);
-
-                if (_loadedFileIds.Contains(id))
-                {
-                    Console.WriteLine($"Skipping overlapping file '{id} - {f}'.");
-                    continue;
-                }
-
-                _loadedFileIds.Add(id);
-
-                loadedMappings.Add((BitConverter.GetBytes(id), pathBytes, stringLength));
-
-                stringLength += ((uint)pathBytes.Length + 1);
-            }
-        }
-
-        count = (uint)loadedMappings.Count;
-    }
-
-    static (nint, nint) AllocateFileMapping(nint handle, List<(byte[] fileId, byte[] path, uint StringPos)> loadedMappings, uint count, uint stringLength)
-    {
-        var idAlloc = NativeWindows.VirtualAllocEx(handle, IntPtr.Zero, (count * (4 + 8)), 0x00001000, 0x04);
-        var stringAlloc = NativeWindows.VirtualAllocEx(handle, IntPtr.Zero, stringLength, 0x00001000, 0x04);
-        var idAllocData = new byte[(count * (4 + 8))];
-        var stringAllocData = new byte[stringLength];
-
-        Parallel.For(0, loadedMappings.Count, m =>
-        {
-            var (fileId, path, stringPos) = loadedMappings[m];
-
-            Buffer.BlockCopy(fileId, 0, idAllocData, m * 12, fileId.Length);
-            Buffer.BlockCopy(BitConverter.GetBytes(stringAlloc + stringPos), 0, idAllocData, (m * 12) + 4, 8);
-            Buffer.BlockCopy(path, 0, stringAllocData, (int)stringPos, path.Length);
-        });
-
-        NativeWindows.WriteProcessMemory(handle, idAlloc, idAllocData, idAllocData.Length, out var _);
-        NativeWindows.WriteProcessMemory(handle, stringAlloc, stringAllocData, stringAllocData.Length, out var _);
-
-        // READ ONLY
-        NativeWindows.VirtualProtectEx(handle, idAlloc, (count * (4 + 8)), 0x02, out var _);
-        NativeWindows.VirtualProtectEx(handle, stringAlloc, stringLength, 0x02, out var _);
-
-        return (idAlloc, stringAlloc);
+        BitConverter.TryWriteBytes(asm.AsSpan(4), asm.Length - 8);
+        BitConverter.TryWriteBytes(asm.AsSpan(12), (long)table);
+        BitConverter.TryWriteBytes(asm.AsSpan(35), count);
+        return [.. asm, .. original, .. Jump(continuation)];
     }
 }

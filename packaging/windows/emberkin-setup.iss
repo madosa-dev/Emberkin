@@ -649,6 +649,7 @@ begin
   DeleteOwnDir(Dir, 'backups');
   DeleteOwnDir(Dir, 'downloads');
   DeleteOwnDir(Dir, 'eternity-chat');
+  DeleteOwnDir(Dir, 'hd-ground');
   DeleteOwnDir(Dir, 'mysql');
   DeleteOwnDir(Dir, 'proxy');
   DeleteOwnDir(Dir, 'proxy-active');

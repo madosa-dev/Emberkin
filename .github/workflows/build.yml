@@ -382,6 +382,10 @@ jobs:
           $out
           if ($out -notmatch "--staticseed" -or $out -notmatch "--version") { throw "unexpected --help" }
           if ($out -match "DISCONTINUED") { throw "the discontinued build" }
+          if ($out -notmatch "--custom-files <dir>") { throw "missing custom file option" }
+          python -c "from pathlib import Path; assert 'EMBERKIN-CUSTOM-FILES-1'.encode('utf-16le') in Path('out/Arctium WoW Launcher.exe').read_bytes()"
+          if ($LASTEXITCODE) { throw "missing custom file marker in Native AOT build" }
+          dotnet run --project third_party/arctium-wow-launcher/tests -c Release
       - name: Package
         run: python tools/package_arctium.py --exe "out/Arctium WoW Launcher.exe" --out dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
