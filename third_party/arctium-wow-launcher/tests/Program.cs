@@ -145,6 +145,10 @@ static void TestNameplates()
     Check(NameplateDistance.Find(Client(0x0D, 0x05)).Count == 0, "Two places are not this client");
     Check(NameplateDistance.Find(Client(0x0D, 0x05, 0x0D, 0x0D)).Count == 0, "Four places are not this client");
     Check(NameplateDistance.Find(Client(0x0D, 0x05, 0x15)).Count == 0, "Another register");
+    Check(NameplateDistance.Find(Client(0x0D, 0x05, 0x0D, 0x15)).Count == 0, "Three places and one like them");
+    var more = Client(0x0D, 0x05, 0x0D, 0x0D);
+    BitConverter.GetBytes(3008 - (700 + 22)).CopyTo(more, 700 + 18);
+    Check(NameplateDistance.Find(more).Count == 3, "The same code with another number is something else");
     var other = Client(0x0D, 0x05, 0x0D);
     BitConverter.GetBytes(25f).CopyTo(other, 3004);
     Check(NameplateDistance.Find(other).Count == 0, "Other values");

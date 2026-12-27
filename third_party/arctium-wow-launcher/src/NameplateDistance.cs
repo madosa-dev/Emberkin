@@ -22,11 +22,14 @@ static class NameplateDistance
 
         foreach (var site in data.FindPattern(Patterns.Windows.NameplateDistance, int.MaxValue, data.Length))
         {
+            // The same code with other numbers is something else.
+            if (Constant(data, site + Expansion) != 41 || Constant(data, site + Classic) != 20)
+                continue;
+
             var register = data[site + Expansion + 3];
 
-            if (register is not (0x05 or 0x0D) || data[site + Classic + 3] != register ||
-                Constant(data, site + Expansion) != 41 || Constant(data, site + Classic) != 20)
-                continue;
+            if (register is not (0x05 or 0x0D) || data[site + Classic + 3] != register)
+                return [];
 
             // mov eax, limit; movd xmm, eax; jmp to the end of the old code
             byte[] patch = [0xB8, 0, 0, 0, 0, 0x66, 0x0F, 0x6E, (byte)(register == 0x05 ? 0xC0 : 0xC8), 0xEB, 0x09,
