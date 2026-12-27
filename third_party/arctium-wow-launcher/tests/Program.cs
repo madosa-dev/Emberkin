@@ -10,6 +10,8 @@ static void Check(bool success, string message)
         throw new Exception(message);
 }
 
+TestNameplates();
+
 var root = Directory.CreateTempSubdirectory("Arctium Jörg ").FullName;
 try
 {
@@ -107,6 +109,53 @@ try
 finally
 {
     Directory.Delete(root, true);
+}
+
+static void TestNameplates()
+{
+    static byte[] Client(params byte[] registers)
+    {
+        var data = new byte[4096];
+        BitConverter.GetBytes(41f).CopyTo(data, 3000);
+        BitConverter.GetBytes(20f).CopyTo(data, 3004);
+        for (var i = 0; i < registers.Length; i++)
+        {
+            var at = 100 + i * 200;
+            byte[] code = [0x84, 0xC0, 0x74, 0x0A, 0xF3, 0x0F, 0x10, registers[i], 0, 0, 0, 0, 0xEB, 0x08, 0xF3, 0x0F, 0x10, registers[i], 0, 0, 0, 0, 0xCC];
+            BitConverter.GetBytes(3000 - (at + 12)).CopyTo(code, 8);
+            BitConverter.GetBytes(3004 - (at + 22)).CopyTo(code, 18);
+            code.CopyTo(data, at);
+        }
+        return data;
+    }
+
+    var client = Client(0x0D, 0x05, 0x0D);
+    var found = NameplateDistance.Find(client);
+    Check(found.Select(f => f.Offset).SequenceEqual([102L, 302L, 502L]), "The three places");
+    foreach (var (offset, patch) in found)
+        patch.CopyTo(client, offset);
+    for (var i = 0; i < 3; i++)
+    {
+        var at = 100 + i * 200;
+        Check(client[at + 2] == 0xB8 && BitConverter.ToSingle(client, at + 3) == NameplateDistance.Limit, "The limit");
+        Check(client[at + 10] == (i == 1 ? 0xC0 : 0xC8), "The register of the old code");
+        Check(client[at + 11] == 0xEB && at + 13 + client[at + 12] == at + 22 && client[at + 22] == 0xCC, "Goes on behind the old code");
+    }
+    Check(NameplateDistance.Find(client).Count == 0, "Not twice");
+    Check(NameplateDistance.Find(Client(0x0D, 0x05)).Count == 0, "Two places are not this client");
+    Check(NameplateDistance.Find(Client(0x0D, 0x05, 0x0D, 0x0D)).Count == 0, "Four places are not this client");
+    Check(NameplateDistance.Find(Client(0x0D, 0x05, 0x15)).Count == 0, "Another register");
+    var other = Client(0x0D, 0x05, 0x0D);
+    BitConverter.GetBytes(25f).CopyTo(other, 3004);
+    Check(NameplateDistance.Find(other).Count == 0, "Other values");
+    BitConverter.GetBytes(int.MaxValue).CopyTo(other, 108);
+    BitConverter.GetBytes(int.MinValue).CopyTo(other, 118);
+    Check(NameplateDistance.Find(other).Count == 0, "A target outside the client");
+    Check(NameplateDistance.Find([]).Count == 0, "Nothing at all");
+    if (Environment.GetEnvironmentVariable("CLIENT_DUMP") is { Length: > 0 } dump)
+        Check(NameplateDistance.Find(File.ReadAllBytes(dump)).Select(f => f.Offset).SequenceEqual([0x1626010L, 0x16272F7L, 0x1627377L]),
+            "The real client (a copy of its unpacked code)");
+    Console.WriteLine("Nameplate tests passed.");
 }
 
 static class NativeWindows

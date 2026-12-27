@@ -295,6 +295,14 @@ static class Launcher
                         }, CancellationTokenSource.Token);
                     }
 
+                    // Emberkin: a client without these places simply keeps its 20 yards. The integrity checks have to be
+                    // off for any change of the code.
+                    if (antiCrash)
+                    {
+                        foreach (var (offset, patch) in NameplateDistance.Find(memory.Data))
+                            memory.QueuePatch(offset, patch, $"NameplateDistance{offset:X}");
+                    }
+
                     var customFiles = mappings is { Count: > 0 }
                         ? ModLoader.Prepare(memory.Data, memory.BaseAddress, processInfo.ProcessHandle, mappings, clientVersion.Major == 10)
                         : null;

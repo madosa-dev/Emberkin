@@ -29,6 +29,9 @@ static class Windows
     public static short[] LoadByFilePathAlternate = { 0x01, 0x0F, 0x84, -1, -1, -1, -1, 0x48, 0x8B, -1, -1, -1, -1, -1, 0x44, 0x89, -1, -1, -1, 0x00, 0x00, 0x00, 0x48, 0x85, 0xC9 };
     public static short[] CustomFileIdHook = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, -1, 0x48, -1, -1, 0x48, -1, -1, -1, -1, -1, -1, 0xE8, -1, -1, -1, -1, 0x48, -1, -1, -1, -1, -1, -1, 0x48, -1, -1, 0x74, -1, 0x48, -1, 0xCD };
 
+    // Emberkin: the choice between 41 and 20 yards for nameplates (NameplateDistance.cs).
+    public static short[] NameplateDistance = { 0x84, 0xC0, 0x74, 0x0A, 0xF3, 0x0F, 0x10, -1, -1, -1, -1, -1, 0xEB, 0x08, 0xF3, 0x0F, 0x10, -1, -1, -1, -1, -1 };
+
     // Registry entry used for -launcherlogin.
     public static short[] LauncherLogin = @"Software\Blizzard Entertainment\Battle.net\Launch Options\".ToPattern();
 }

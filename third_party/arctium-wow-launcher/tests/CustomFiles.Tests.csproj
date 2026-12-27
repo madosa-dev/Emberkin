@@ -7,7 +7,7 @@
   </PropertyGroup>
   <!-- Exercise the production code with a fake Windows API, even on Linux. -->
   <ItemGroup>
-    <Compile Include="../src/CustomFileMappings.cs;../src/ModLoader.cs;../src/Misc/Extensions.cs" />
+    <Compile Include="../src/CustomFileMappings.cs;../src/ModLoader.cs;../src/NameplateDistance.cs;../src/Misc/Extensions.cs" />
     <Compile Include="../src/Constants/MemProtection.cs;../src/Constants/MemState.cs" />
     <Compile Include="../src/Patterns/Windows.cs;../src/Patches/Windows.cs" />
   </ItemGroup>

@@ -38,6 +38,10 @@ state as uploaded to https://github.com/Worlgun/WoW-Launcher (commit d3bf9caed8c
    missing files and links are skipped. If the pack is empty or the client lacks any required pattern, the
    game starts without overrides. The three changes are applied together after checking the lookup table
    and code writes. Run `dotnet run --project tests` here to test with temporary files and a simulated client.
+8. `src/NameplateDistance.cs`, `src/Patterns/Windows.cs`, `src/Launcher.cs` (2026-12-27): the setting `nameplateMaxDistance`
+   may go up to 100 yards. The client allows 41 for expansions but only 20 for classic, in three places. They are
+   changed together in the running client, and only if all three look exactly as expected; otherwise the game starts
+   with its 20 yards. The default stays 20: the player raises it in the PartyBot addon.
 
 The release workflow builds it (Native AOT, win-x64, configuration `ReleaseSilentMode`, job `arctium`) into `arctium-win-x64.tar.gz`: the program
 and this license. The Emberkin launcher puts it into the client folder on request (page "Einrichtung"), only
