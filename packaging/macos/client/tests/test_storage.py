@@ -74,6 +74,13 @@ class Structures(unittest.TestCase):
         self.assertFalse(st.check_blte(b"", bytes(16)))
 
 
+    def test_patch_list(self):
+        head = b"PA\2\20\20\20\20\0\2\2" + bytes(40) + b"\3abc" + bytes(72)
+        key = madeup.hashlib.md5(head).digest()
+        self.assertTrue(st.check_patch_list(head + b"blocks", key))
+        self.assertFalse(st.check_patch_list(head[:-1] + b"xblocks", key))
+
+
 class Missing(Case):
     def test_only_what_this_installation_needs(self):
         got = st.missing(self.game.folder)
@@ -145,7 +152,7 @@ class Add(Case):
 
     def test_interrupted_at_every_step(self):
         steps, start = self.steps(), self.game.state()
-        self.assertEqual(len(steps), 4 + 16 + 1)
+        self.assertEqual(len(steps), 5 + 16 + 1)
         st.add(self.game.folder, self.source)
         done = self.game.state()
         for at in steps:
@@ -188,19 +195,21 @@ class Add(Case):
         self.whole()
 
     def test_errors_take_everything_back(self):
-        start, real = self.game.state(), os.replace
-        for n in range(1, 21):
-            count = [0]
+        start = self.game.state()
+        for function, times in (("replace", 20), ("rename", 17)):
+            real = getattr(os, function)
+            for n in range(1, times + 1):
+                count = [0]
 
-            def replace(a, b, n=n, count=count):
-                count[0] += 1
-                if count[0] == n:
-                    raise OSError(28, "No space left on device")
-                real(a, b)
-            with self.subTest(n=n), mock.patch.object(os, "replace", replace):
-                with self.assertRaises(OSError):
-                    st.add(self.game.folder, self.source)
-                self.assertEqual(self.game.state(), start)
+                def fails(a, b, n=n, count=count, real=real):
+                    count[0] += 1
+                    if count[0] == n:
+                        raise OSError(28, "No space left on device")
+                    real(a, b)
+                with self.subTest(function=function, n=n), mock.patch.object(os, function, fails):
+                    with self.assertRaises(OSError):
+                        st.add(self.game.folder, self.source)
+                    self.assertEqual(self.game.state(), start)
         st.add(self.game.folder, self.source)
         self.whole()
 
@@ -218,6 +227,62 @@ class Add(Case):
             f.write(shmem.d)
         self.assertEqual(st.add(self.game.folder, self.source)["added"], 0)
         self.whole()
+
+    def test_client_ran_with_half_of_the_indexes(self):
+        """as the real one did: it kept the newest indexes and gave the room of what they do not name back"""
+        def stop(name):
+            if name == "index 07":
+                raise Stop
+        with self.assertRaises(Stop):
+            st.add(self.game.folder, self.source, stop)
+        s = st.Storage(self.game.folder)
+        shmem = st.Shmem(common.read(os.path.join(s.folder, "shmem")))
+        shmem.set_versions([s.index[b][0] for b in range(16)])
+        table = shmem.free()
+        used = [(1, i * 30, 30) for i, k in st.segment_entries(1) if k in s.places] + [p for p in s.places.values() if p[0] == 1 and p[2] > 30]
+        length = next(place & 0x3FFFFFFF for _, place in table if place >> 30 == 1)
+        table = [t for t in table if t[1] >> 30 != 1] + [(st.SEGMENT, 1 << 30)]
+        shmem.n = len(table)
+        for i, (size, place) in enumerate(table):
+            shmem.d[shmem.sizes + 5 * i:shmem.sizes + 5 * i + 5] = size.to_bytes(5, "big")
+            shmem.d[shmem.places + 5 * i:shmem.places + 5 * i + 5] = place.to_bytes(5, "big")
+        shmem.take(0, 0, 0)
+        for segment, offset, size in used:
+            shmem.take(segment, offset, size)
+        self.assertGreater(length, sum(u[2] for u in used))
+        self.game.write("Data/data/shmem", shmem.d)
+        s = st.Storage(self.game.folder)
+        self.assertEqual([(a, i) for a, i, _ in st.lost_starts(s)], [(1, i) for i in range(8, 16)])
+        self.assertTrue(st.repair_wanted(s))
+        self.assertLess(st.add(self.game.folder, self.source)["added"], len(self.game.gone))
+        s = st.Storage(self.game.folder)
+        self.assertFalse(st.repair_wanted(s))
+        self.assertEqual((st.missing(self.game.folder), st.damaged(s), st.check_storage(s)), ([], [], 3))
+        places = sorted((a << 30 | o, n) for a, o, n in s.places.values())
+        free = [(place, size) for size, place in st.Shmem(common.read(os.path.join(s.folder, "shmem"))).free()]
+        both = sorted(places + free)
+        for (a, n), (b, _) in zip(both, both[1:]):      # nothing is used twice, nothing free is in use
+            self.assertLessEqual(a + n, b)
+
+    def test_client_started_too_early(self):
+        """it asks for a repair then; that goes only if everything else is whole"""
+        mark = os.path.join(self.game.archive_folder, "CASCRepair.mrk")
+        for name in ("added", "there already"):
+            with self.subTest(files=name):
+                self.game.write("Data/data/CASCRepair.mrk", b"0")
+                st.add(self.game.folder, self.source)
+                self.assertFalse(os.path.exists(mark))
+                self.whole()
+        self.game.write("Data/data/CASCRepair.mrk", b"0")
+        s = st.Storage(self.game.folder)
+        segment, offset, _ = s.places[self.game.what["both0"][0][:9]]
+        with open(os.path.join(s.folder, f"data.{segment:03d}"), "r+b") as f:
+            f.seek(offset + 35)
+            f.write(b"????")
+        start = self.game.state()
+        e = self.refused(common.STORAGE, st.add, self.game.folder, self.source)
+        self.assertEqual(e.details, {"damaged": [self.game.what["both0"][0][:9].hex()]})
+        self.assertEqual(self.game.state(), start)
 
     def test_absent_and_damaged_files(self):
         start = self.game.state()

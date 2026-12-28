@@ -50,14 +50,15 @@ def address(text):
 def check(args):
     need_mac()
     row = storage.game_row(args.game)
-    gone = storage.missing(args.game)
+    data = storage.Storage(args.game)
+    gone, repair = storage.missing(args.game, data), storage.repair_wanted(data)
     original, copy = app.paths(args.game, args.app)
     problem = app.original_problem(original)
     up_to_date = problem is None and os.path.exists(args.library) and app.ready(copy, app.recipe(original, args.library))
     state = "ready" if up_to_date else "old" if os.path.exists(copy) else "none"
     size = sum(f["size"] for f in gone)
-    return {"ready": state == "ready" and not gone, "build": row["Version"], "original": original, "original_problem": problem,
-            "copy": copy, "copy_state": state, "missing": len(gone), "missing_bytes": size,
+    return {"ready": state == "ready" and not gone and not repair, "build": row["Version"], "original": original, "original_problem": problem,
+            "copy": copy, "copy_state": state, "missing": len(gone), "missing_bytes": size, "repair_wanted": repair,
             "free_bytes": shutil.disk_usage(args.game).free, "used_by": programs_in(args.game)}
 
 
@@ -128,8 +129,11 @@ def start(args):
         raise ClientError(NOT_READY, "The copy of the client is missing or old (command: prepare).")
     if programs_in(copy[1]):
         raise ClientError(IN_USE, "The game is running already.")
-    if (gone := storage.missing(game)):
+    data = storage.Storage(game)
+    if (gone := storage.missing(game, data)):
         raise ClientError(NOT_READY, f"{len(gone)} data files for the Mac are missing (commands: missing, add).", missing=len(gone))
+    if storage.repair_wanted(data):
+        raise ClientError(NOT_READY, "The client asks for a repair of its data (command add checks it).", missing=0)
     folder = os.path.join(os.path.realpath(args.data), "native-client")
     home = os.path.join(folder, "home")
     temporary = os.path.join(folder, "tmp")         # (locks and a keychain of the client's own)

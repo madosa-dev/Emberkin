@@ -243,6 +243,9 @@ class Start(Case):
             self.assertEqual(self.command(*args)[0], common.IN_USE)
         with mock.patch.object(nativeclient.storage, "missing", return_value=[{}]):
             self.assertEqual(self.command(*args)[1]["missing"], 1)
+        self.game.write("Data/data/CASCRepair.mrk", b"0")
+        self.assertEqual(self.command(*args)[1]["code"], common.NOT_READY)
+        self.command("add", "--from", self.tmp)
         app.ready.return_value = False
         self.assertEqual(self.command(*args)[0], common.NOT_READY)
 

@@ -136,6 +136,15 @@ def check_blte(data, key, size=None):
     return True
 
 
+def check_patch_list(data, key):
+    """The one file that is not packed (the build's patch list, "PA"; the game never reads it): its key is the MD5 of
+    the part before the blocks."""
+    if data[:2] != b"PA" or len(data) < 51:
+        return False
+    head = 10 + (41 + data[50] if data[9] & 2 else 0) + 36 * int.from_bytes(data[7:9], "big")
+    return hashlib.md5(data[:head]).digest() == key
+
+
 def unpack_blte(data):
     def block(c):
         if c[:1] == b"N":
@@ -377,13 +386,18 @@ class Shmem:
     def free(self):
         return [(self._five(self.sizes + 5 * i), self._five(self.places + 5 * i)) for i in range(self.n)]
 
-    def use_start_of(self, segment, size):
-        """The first `size` bytes of an empty archive are taken."""
-        table = self.free()
-        if (SEGMENT, segment << 30) not in table:
-            raise ClientError(STORAGE, "The game data has no room for another archive.")
-        table.remove((SEGMENT, segment << 30))
-        table.append((SEGMENT - size, (segment << 30) + size))
+    def take(self, segment, offset, size):
+        """This part of an archive is in use from now on (where it was free)."""
+        start = segment << 30 | offset
+        table = []
+        for length, place in self.free():
+            before, after = min(length, max(0, start - place)), min(length, max(0, place + length - start - size))
+            table += [(n, p) for n, p in ((before, place), (after, place + length - after)) if n] if before + after < length else [(length, place)]
+        if len(table) > SHMEM_ROOM:
+            raise ClientError(STORAGE, "The game data's table of free space is full.")
+        self.n = len(table)
+        struct.pack_into("<I", self.d, SHMEM_FREE + 4, self.n)
+        self.d[self.sizes:self.sizes + SHMEM_ROOM * 10] = bytes(SHMEM_ROOM * 10)
         for i, (length, place) in enumerate(sorted(table, key=lambda t: t[0])):
             self.d[self.sizes + 5 * i:self.sizes + 5 * i + 5] = length.to_bytes(5, "big")
             self.d[self.places + 5 * i:self.places + 5 * i + 5] = place.to_bytes(5, "big")
@@ -400,6 +414,12 @@ def segment_entries(segment):
         key = next(k for k in (bytes([x, segment]) + SEGMENT_KEY for x in range(16)) if bucket(k) == (i - 1) & 15)
         out.append((i, key))
     return out
+
+
+def lost_starts(storage):
+    """Those of these entries that an archive has and the indexes lack: the client starts with none missing only."""
+    archives = [int(n[5:]) for n in os.listdir(storage.folder) if re.fullmatch(r"data\.\d{3}", n)]
+    return [(s, i, key) for s in sorted(archives) for i, key in segment_entries(s) if key not in storage.places]
 
 
 def _note(storage):
@@ -441,7 +461,8 @@ def recover(storage):
             sync_folder(storage.folder)
         _drop(_note(storage))
         sync_folder(storage.data)
-    _drop(*(_spare(storage, n) for n in ("shmem.old", "shmem.new", "archive.new", "index.new", "note.new")))
+    _drop(*(_spare(storage, n) for n in ("shmem.old", "shmem.new", "archive.new", "index.new", "note.new",
+                                         *(f"index.{b:02x}" for b in range(BUCKETS)))))
     if note:
         storage.load()
     return bool(note)
@@ -468,6 +489,37 @@ def check_storage(storage):
             if len(head) != HEADER or head[7:16][::-1] != e[:9] or head != file_header(head[:16][::-1], size, segment, offset, head[20:22]):
                 raise known
     return len(segments)
+
+
+def _mark(storage):
+    return os.path.join(storage.folder, "CASCRepair.mrk")
+
+
+def repair_wanted(storage):
+    """Whether the client would refuse to start (ERROR #108) until add() has checked the data. It sets a mark for a repair
+    by Battle.net when it misses a file, so also when it was started before the Mac's files were there; and after an
+    add() that was interrupted while the indexes got their names, a client in between leaves them incomplete."""
+    return os.path.exists(_mark(storage)) or bool(lost_starts(storage))
+
+
+def damaged(storage):
+    """The files of the storage that are not whole, by the first 9 bytes of their keys. Reads everything."""
+    out, archives = [], {}
+    for key, (segment, offset, size) in storage.places.items():
+        archives.setdefault(segment, []).append((offset, size, key))
+    for segment, places in archives.items():
+        try:
+            with open(os.path.join(storage.folder, f"data.{segment:03d}"), "rb") as f:
+                for offset, size, key in sorted(places):
+                    f.seek(offset)
+                    data = f.read(size)
+                    full = data[:16][::-1]
+                    if len(data) != size or full[:9] != key or not (
+                            size == HEADER or check_blte(data[HEADER:], full) or check_patch_list(data[HEADER:], full)):
+                        out.append(key.hex())
+        except FileNotFoundError:
+            out += [key.hex() for _, _, key in places]
+    return out
 
 
 def write_files(storage, files, step=lambda name: None):
@@ -497,6 +549,9 @@ def write_files(storage, files, step=lambda name: None):
             f.write(file_header(key, size + HEADER, segment, offset) + data)
             new[bucket(key)].append(entry(key, segment, offset, size + HEADER))
             offset += size + HEADER
+        for s, i, key in lost_starts(storage):
+            new[i].append(entry(key, s, HEADER * i, HEADER))
+            after.take(s, HEADER * i, HEADER)
         f.flush()
         os.fsync(f.fileno())
     step("archive written")
@@ -505,7 +560,9 @@ def write_files(storage, files, step=lambda name: None):
         versions.append(storage.index[b][0] + 1)
         entries = sorted([*storage.entries[b].values(), *new[b]])
         indexes[f"{b:02x}{versions[b]:08x}.idx"] = make_index(storage.heads[b], entries)
-    after.use_start_of(segment, offset)
+    if (SEGMENT, segment << 30) not in after.free():
+        raise ClientError(STORAGE, "The game data has no room for another archive.")
+    after.take(segment, 0, offset)
     reserved = bytes(after.d)       # old versions, but nobody writes over the new archive
     after.set_versions(versions)
 
@@ -519,9 +576,13 @@ def write_files(storage, files, step=lambda name: None):
     step("archive in place")
     write_atomic(shmem_path, reserved, _spare(storage, "shmem.new"))
     step("space reserved")
-    for name, data in indexes.items():
-        write_atomic(os.path.join(storage.folder, name), data, _spare(storage, "index.new"), 0o644)
+    for name, data in indexes.items():      # (written first, named last: other programs hardly ever see only some of them)
+        write_atomic(_spare(storage, "index." + name[:2]), data, _spare(storage, "index.new"), 0o644)
+    step("indexes written")
+    for name in indexes:
+        os.rename(_spare(storage, "index." + name[:2]), os.path.join(storage.folder, name))
         step("index " + name[:2])
+    sync_folder(storage.folder)
     storage.load()
     if any(storage.raw(key) is None for key, _, _ in files):
         raise ClientError(STORAGE, "The new files could not be read back; the old state was restored.")
@@ -534,14 +595,20 @@ def write_files(storage, files, step=lambda name: None):
 
 def add(game, source, step=lambda name: None):
     """Adds what is missing from the folder `source` (one file for each, named by its key in hex). Returns what was
-    done; with nothing missing, nothing is touched."""
+    done; with nothing missing, nothing is touched. If the client asks for a repair, every file is checked first; when all
+    are whole, what it missed were the files added here, and its mark goes."""
     game_row(game)
     with locked(game):
         refuse_if_used(game)
         storage = Storage(game)
         recover(storage)
         gone = missing(game, storage)
-        if not gone:
+        repair = repair_wanted(storage)
+        if repair and (bad := damaged(storage)):
+            raise ClientError(STORAGE, f"{len(bad)} files of the game data are damaged. Repair the game with Battle.net or use a "
+                              "fresh copy of the folder; nothing was changed.", damaged=bad[:100])
+        if not gone and not lost_starts(storage):
+            _drop(_mark(storage))
             return {"added": 0, "bytes": 0}
         files, absent, wrong = [], [], []
         for f in gone:
@@ -562,4 +629,5 @@ def add(game, source, step=lambda name: None):
         except Exception:
             recover(storage)
             raise
+        _drop(_mark(storage))
         return {"added": len(files), "bytes": size}
