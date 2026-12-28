@@ -207,22 +207,37 @@ import WebKit
         }
     }
 
-    @objc func wake() { if browser != nil { watch() } }
+    @objc func wake() { if browser != nil && !starting { watch() } }
     func watch() {
         monitor?.cancel()
         monitor = Task { [self] in
+            var gone = 0, silent = 0
             while !Task.isCancelled {
-                if let service = await Service.connect(home), let state = try? await service.status() {
+                if let service = await Service.connect(home) {
+                    let state = try? await service.status()
                     guard !Task.isCancelled else { return }
-                    awake(state.busy)
+                    (gone, silent) = (0, 0)
+                    if let state { awake(state.busy) }
+                    // The page itself gets over a slow answer. Loading it again would drop what was typed.
                     if browser?.service != service || disconnected { show(service) }
-                } else if !Task.isCancelled {
-                    disconnected = true
-                    if let h = Handle.read(home), kill(h.pid, 0) != 0 && errno == ESRCH { awake(false) }
+                } else {
+                    guard !Task.isCancelled else { return }
+                    // Its own restart after an update takes a moment and lets go of the lock meanwhile.
+                    if Service.alive(home) { (gone, silent) = (0, silent + 1) } else { gone += 1 }
+                    if !quitting && window.contentView !== welcome && (gone >= 3 || silent >= 15) { stopped(gone > 0) }
                 }
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
         }
+    }
+
+    // Goes on watching: a service that comes back by itself brings its page back.
+    func stopped(_ ended: Bool) {
+        disconnected = true
+        if ended { awake(false) }
+        welcome.prompt(ended ? tr("The launcher has stopped.","Der Launcher wurde beendet.")
+                             : tr("The launcher does not answer.","Der Launcher antwortet nicht."), retry:true)
+        window.contentView = welcome
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
