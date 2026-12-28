@@ -1,0 +1,297 @@
+import AppKit
+import WebKit
+
+@MainActor final class Welcome: NSView {
+    let status = NSTextField(labelWithString: "")
+    let bar = NSProgressIndicator()
+    let button = NSButton(title: "", target: nil, action: nil)
+    let folder = NSButton(title: tr("Choose folder…","Ordner wählen …"), target: nil, action: nil)
+
+    init() {
+        super.init(frame: NSRect(x: 0, y: 0, width: 720, height: 460))
+        wantsLayer = true
+        layer?.backgroundColor = NSColor(srgbRed: 0.035, green: 0.066, blue: 0.12, alpha: 1).cgColor
+        let icon = NSImageView(image: NSApp.applicationIconImage)
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        let title = NSTextField(labelWithString: "Emberkin")
+        title.font = NSFont(name: "Georgia-Bold", size: 38)
+        title.textColor = NSColor(srgbRed: 1, green: 0.88, blue: 0.68, alpha: 1)
+        status.alignment = .center
+        status.maximumNumberOfLines = 4
+        status.lineBreakMode = .byWordWrapping
+        status.font = .systemFont(ofSize: 15)
+        status.textColor = .white
+        bar.minValue = 0
+        bar.maxValue = 1
+        bar.isIndeterminate = false
+        let buttons = NSStackView(views: [folder,button])
+        buttons.spacing = 12
+        let stack = NSStackView(views: [icon,title,status,bar,buttons])
+        stack.orientation = .vertical
+        stack.alignment = .centerX
+        stack.spacing = 18
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: centerXAnchor), stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 104), icon.heightAnchor.constraint(equalTo: icon.widthAnchor),
+            status.widthAnchor.constraint(equalToConstant: 500), bar.widthAnchor.constraint(equalToConstant: 340)
+        ])
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    func progress(_ text: String, _ amount: Double) {
+        status.stringValue = text
+        bar.doubleValue = amount
+        bar.isHidden = false
+        button.isHidden = true
+        folder.isHidden = true
+    }
+    func prompt(_ text: String, retry: Bool) {
+        status.stringValue = text
+        button.title = retry ? tr("Try again","Erneut versuchen") : tr("Set up Emberkin","Emberkin einrichten")
+        button.isHidden = false
+        folder.isHidden = retry
+        bar.isHidden = true
+    }
+}
+
+@main @MainActor final class App: NSObject, NSApplicationDelegate {
+    static func main() {
+        umask(0o077)
+        let app = NSApplication.shared
+        let delegate = App()
+        app.delegate = delegate
+        app.setActivationPolicy(.regular)
+        withExtendedLifetime(delegate) { app.run() }
+    }
+
+    let window = NSWindow(contentRect: NSRect(x:0,y:0,width:720,height:460),
+                          styleMask: [.titled,.closable,.miniaturizable,.resizable], backing:.buffered, defer:false)
+    let welcome = Welcome()
+    var home: URL!
+    var browser: Browser?
+    var monitor: Task<Void,Never>?
+    var activity: NSObjectProtocol?
+    var starting = false
+    var quitting = false
+    var disconnected = false
+    var lock: Int32 = -1
+    var custom = false
+    var firstInstall = false
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEVELOPMENT
+        guard let path = ProcessInfo.processInfo.environment["TEST_HOME"], path.hasPrefix("/") else { exit(2) }
+        home = URL(fileURLWithPath:path, isDirectory:true)
+        #else
+        let support = FileManager.default.urls(for:.applicationSupportDirectory, in:.userDomainMask)[0]
+        home = support.appendingPathComponent("Emberkin", isDirectory:true)
+        if let saved = UserDefaults.standard.string(forKey:"DataFolder") {
+            home = URL(fileURLWithPath:saved, isDirectory:true)
+            custom = true
+        }
+        #endif
+        let parent = home.deletingLastPathComponent()
+        lock = open(parent.appendingPathComponent(".emberkin-window.lock").path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
+        if lock >= 0 && flock(lock, LOCK_EX | LOCK_NB) != 0 {
+            if let id = Bundle.main.bundleIdentifier {
+                NSRunningApplication.runningApplications(withBundleIdentifier:id).first(where: { $0 != .current })?.activate()
+            }
+            exit(0)
+        }
+        menu()
+        window.title = "Emberkin"
+        window.appearance = NSAppearance(named:.darkAqua)
+        window.isReleasedWhenClosed = false
+        window.contentMinSize = NSSize(width:600,height:400)
+        window.contentView = welcome
+        window.center()
+        front()
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector:#selector(wake),
+            name:NSWorkspace.didWakeNotification, object:nil)
+        #if DEVELOPMENT
+        begin()
+        #else
+        if !custom && !FileManager.default.fileExists(atPath: home.path) {
+            firstInstall = true
+            welcome.prompt(home.path, retry:false)
+        } else { begin() }
+        #endif
+    }
+
+    @objc func choose() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let folder = panel.url {
+            home = folder.appendingPathComponent("Emberkin", isDirectory:true)
+            custom = true
+            welcome.prompt(home.path, retry:false)
+        }
+    }
+
+    @objc func begin() {
+        guard !starting else { return }
+        starting = true
+        monitor?.cancel()
+        welcome.progress(tr("Preparing Emberkin…","Emberkin wird vorbereitet …"),0.03)
+        window.contentView = welcome
+        Task { [self] in
+            defer { starting = false }
+            do {
+                guard lock >= 0 else { throw Failure.folder }
+                #if DEVELOPMENT
+                guard let pub = ProcessInfo.processInfo.environment["TEST_PUBLIC_KEY"], let key = Data(hex:pub),
+                      let address = ProcessInfo.processInfo.environment["TEST_SOURCE"], let source = URL(string:address),
+                      source.host == "127.0.0.1" else { throw Failure.manifest }
+                #else
+                let key = Data(hex:"756329fd7857e7f7591cd1013c7791701239af980c75370a4a268f76c6926196")!
+                let source = URL(string:"https://github.com/madosa-dev/Emberkin/releases/latest/download/")!
+                if custom && !firstInstall && !FileManager.default.fileExists(atPath: home.path) { throw Failure.folder }
+                #endif
+                let setup = Bootstrap(home:home, source:source, key:key) { [weak self] text, amount in
+                    Task { @MainActor in self?.welcome.progress(text, amount) }
+                }
+                try await setup.run()
+                if custom { UserDefaults.standard.set(home.path, forKey:"DataFolder") }
+                firstInstall = false
+                welcome.progress(tr("Starting the launcher…","Launcher wird gestartet …"),0.95)
+                let service = try await Service.start(home)
+                show(service)
+                watch()
+            } catch { welcome.prompt((error as? Failure ?? .folder).message, retry:true) }
+        }
+    }
+
+    func show(_ service: Service) {
+        let first = browser == nil
+        let page = Browser(service, close:{ [weak self] in
+            self?.quitting = true
+            NSApp.terminate(nil)
+        }, failed:{ [weak self] in self?.disconnected = true })
+        browser = page
+        disconnected = false
+        window.contentView = page.view
+        if first {
+            let frame = window.screen?.visibleFrame ?? NSRect(x:0,y:0,width:1220,height:840)
+            window.setContentSize(NSSize(width:min(1220,frame.width-40),height:min(800,frame.height-60)))
+            window.center()
+        }
+        window.makeFirstResponder(page.view)
+    }
+
+    func awake(_ needed: Bool) {
+        if needed && activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options:[.idleSystemSleepDisabled, .userInitiated],
+                                                              reason:"Emberkin world or maintenance")
+        } else if !needed, let active = activity {
+            ProcessInfo.processInfo.endActivity(active)
+            activity = nil
+        }
+    }
+
+    @objc func wake() { if browser != nil { watch() } }
+    func watch() {
+        monitor?.cancel()
+        monitor = Task { [self] in
+            while !Task.isCancelled {
+                if let service = await Service.connect(home), let state = try? await service.status() {
+                    guard !Task.isCancelled else { return }
+                    awake(state.busy)
+                    if browser?.service != service || disconnected { show(service) }
+                } else if !Task.isCancelled {
+                    disconnected = true
+                    if let h = Handle.read(home), kill(h.pid, 0) != 0 && errno == ESRCH { awake(false) }
+                }
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+        }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if quitting || browser == nil { return .terminateNow }
+        Task { [self] in
+            let result = await confirmQuit()
+            quitting = result
+            sender.reply(toApplicationShouldTerminate:result)
+        }
+        return .terminateLater
+    }
+
+    func confirmQuit() async -> Bool {
+        guard let service = await Service.connect(home), let state = try? await service.status() else {
+            let alert = NSAlert()
+            alert.messageText = tr("Launcher status unknown","Launcher-Status unbekannt")
+            alert.addButton(withTitle:tr("Close window and quit","Fenster schließen und beenden"))
+            alert.addButton(withTitle:tr("Cancel","Abbrechen"))
+            return alert.runModal() == .alertFirstButtonReturn
+        }
+        if state.busy {
+            let alert = NSAlert()
+            alert.messageText = tr("Emberkin is still running","Emberkin läuft noch")
+            let active = state.services.filter { ["active","activating","deactivating"].contains($0.state) }.map(\.key)
+            alert.informativeText = active.isEmpty ? tr("An operation is in progress.","Ein Vorgang läuft.") : active.joined(separator:", ")
+            alert.addButton(withTitle:tr("Leave running","Weiterlaufen lassen"))
+            alert.addButton(withTitle:tr("Stop and quit","Stoppen und beenden"))
+            alert.addButton(withTitle:tr("Cancel","Abbrechen"))
+            switch alert.runModal() {
+            case .alertFirstButtonReturn: return true
+            case .alertSecondButtonReturn: break
+            default: return false
+            }
+        }
+        if await service.quit() { return true }
+        let alert = NSAlert()
+        alert.messageText = tr("Could not stop safely. Check the launcher and try again.","Sicheres Beenden nicht möglich. Bitte Launcher prüfen und erneut versuchen.")
+        alert.runModal()
+        return false
+    }
+    func applicationWillTerminate(_ notification: Notification) { monitor?.cancel(); awake(false) }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { front(); return true }
+    @objc func front() { window.deminiaturize(nil); window.makeKeyAndOrderFront(nil); NSApp.activate() }
+    @objc func reload() { if disconnected { begin() } else { browser?.home() } }
+    @objc func zoom(_ item:NSMenuItem) {
+        guard let view = browser?.view else { return }
+        view.pageZoom = item.tag == 0 ? 1 : min(2.5,max(0.5,view.pageZoom + CGFloat(item.tag) * 0.1))
+    }
+    @objc func help() { NSWorkspace.shared.open(URL(string:"https://github.com/madosa-dev/Emberkin/blob/main/docs/installation.md")!) }
+    func menu() {
+        welcome.button.target = self
+        welcome.button.action = #selector(begin)
+        welcome.folder.target = self
+        welcome.folder.action = #selector(choose)
+        let main = NSMenu()
+        func group(_ title:String) -> NSMenu {
+            let menu = NSMenu(title:title)
+            main.addItem(withTitle:title, action:nil, keyEquivalent:"").submenu = menu
+            return menu
+        }
+        let app = group("Emberkin")
+        app.addItem(withTitle:tr("About Emberkin","Über Emberkin"),action:#selector(NSApplication.orderFrontStandardAboutPanel(_:)),keyEquivalent:"")
+        app.addItem(.separator())
+        app.addItem(withTitle:tr("Hide Emberkin","Emberkin ausblenden"),action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
+        app.addItem(withTitle:tr("Quit Emberkin","Emberkin beenden"),action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        let edit = group(tr("Edit","Bearbeiten"))
+        for (en,de,sel,key) in [("Undo","Widerrufen","undo:","z"),("Redo","Wiederholen","redo:","Z"),
+            ("Cut","Ausschneiden","cut:","x"),("Copy","Kopieren","copy:","c"),("Paste","Einsetzen","paste:","v"),
+            ("Select All","Alles auswählen","selectAll:","a")] {
+            edit.addItem(withTitle:tr(en,de),action:NSSelectorFromString(sel),keyEquivalent:key)
+        }
+        let view = group(tr("View","Darstellung"))
+        view.addItem(withTitle:tr("Launcher","Launcher"),action:#selector(reload),keyEquivalent:"r").target = self
+        for (title,key,tag) in [(tr("Zoom In","Vergrößern"),"+",1),(tr("Zoom Out","Verkleinern"),"-",-1),(tr("Actual Size","Originalgröße"),"0",0)] {
+            let item = view.addItem(withTitle:title,action:#selector(zoom(_:)),keyEquivalent:key)
+            item.tag = tag
+            item.target = self
+        }
+        let win = group(tr("Window","Fenster"))
+        win.addItem(withTitle:tr("Minimize","Im Dock ablegen"),action:#selector(NSWindow.performMiniaturize(_:)),keyEquivalent:"m")
+        win.addItem(withTitle:tr("Close","Schließen"),action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
+        win.addItem(withTitle:"Emberkin",action:#selector(front),keyEquivalent:"1").target = self
+        NSApp.windowsMenu = win
+        let support = group(tr("Help","Hilfe"))
+        support.addItem(withTitle:tr("Installation guide","Installationsanleitung"),action:#selector(help),keyEquivalent:"").target = self
+        NSApp.mainMenu = main
+    }
+}
