@@ -405,6 +405,39 @@ class Shmem:
             self.d[self.places + 5 * i:self.places + 5 * i + 5] = place.to_bytes(5, "big")
 
 
+def archives_in(storage):
+    """{number: size} of the archives data.NNN"""
+    return {int(n[5:]): os.path.getsize(os.path.join(storage.folder, n)) for n in os.listdir(storage.folder) if re.fullmatch(r"data\.\d{3}", n)}
+
+
+def check_space(storage, table=None):
+    """Every entry of the indexes lies inside its archive, no two share a byte, and none lies in a part the table (the
+    folder's own, or one that is about to be written) calls free: the game writes there without asking. Real folders
+    keep to this exactly, before and after the game has worked with them."""
+    if table is None:
+        try:
+            table = Shmem(read(os.path.join(storage.folder, "shmem")))
+        except FileNotFoundError:
+            raise ClientError(STORAGE, "The game data's shmem file is missing.") from None
+    sizes = archives_in(storage)
+    short = sorted({s for s, offset, size in storage.places.values() if offset + size > sizes.get(s, 0)})
+    if short:
+        raise ClientError(STORAGE, "An archive of the game data is missing or cut off. Use a fresh copy of the game folder.",
+                          archives=[f"data.{s:03d}" for s in short])
+    parts = sorted([(s << 30 | offset, size) for s, offset, size in storage.places.values()] + [(place, size) for size, place in table.free()])
+    if any(a + n > b for (a, n), (b, _) in zip(parts, parts[1:])):
+        raise ClientError(STORAGE, "The game data's table of free space does not match its files. Use a fresh copy of the game folder.")
+
+
+def data_problem(storage):
+    """What check_space finds, as a message; None when all is well."""
+    try:
+        check_space(storage)
+    except ClientError as e:
+        return str(e)
+    return None
+
+
 # ------------------------------------------------------------------ adding files
 SEGMENT_KEY = bytes.fromhex("65ea22cfd6dfec")       # with archive number and a first byte that fits the bucket
 
@@ -471,7 +504,7 @@ def _check_rollback(storage, note):
 
 
 def _drop_staging(storage):
-    _drop(*(_spare(storage, n) for n in ("shmem.old", "shmem.new", "archive.new", "index.new", "note.new",
+    _drop(*(_spare(storage, n) for n in ("link.a", "link.b", "shmem.old", "shmem.new", "archive.new", "index.new", "note.new",
                                          *(f"index.{b:02x}" for b in range(BUCKETS)))))
 
 
@@ -576,6 +609,21 @@ def _check_snapshot(storage, expected):
         raise ClientError(STORAGE, "The game data changed during the import. Close the game and retry.")
 
 
+def _need_links(storage):
+    """The archive and the indexes get their names by hard links (write_files); exFAT and most network drives have none."""
+    a, b = _spare(storage, "link.a"), _spare(storage, "link.b")
+    _drop(a, b)
+    with open(a, "xb"):
+        pass
+    try:
+        os.link(a, b)
+    except OSError:
+        raise ClientError(STORAGE, "The disk with the game folder cannot take the files safely: it has no hard links (exFAT, FAT and most network "
+                          "drives have none). Move the game folder to the Mac's own disk.", no_links=True) from None
+    finally:
+        _drop(a, b)
+
+
 def write_files(storage, files, step=lambda name: None):
     """Puts packed files into the storage. files: [(key, size, path)], checked, none of them there yet.
     step(name) is called between the steps (the tests stop there)."""
@@ -624,6 +672,11 @@ def write_files(storage, files, step=lambda name: None):
     after.take(segment, 0, offset)
     reserved = bytes(after.d)       # old versions, but nobody writes over the new archive
     after.set_versions(versions)
+    # what is about to be published: old and new entries against the new table
+    parts = sorted([(s << 30 | o, n) for s, o, n in (place_of(e) for b in range(BUCKETS) for e in [*storage.entries[b].values(), *new[b]])]
+                   + [(place, n) for n, place in after.free()])
+    if any(a + n > b for (a, n), (b, _) in zip(parts, parts[1:])):
+        raise ClientError(STORAGE, "The game data's table of free space does not match its files; nothing was changed.")
 
     _check_snapshot(storage, before)
     write_atomic(_spare(storage, "shmem.old"), before, _spare(storage, "shmem.new"))
@@ -651,6 +704,7 @@ def write_files(storage, files, step=lambda name: None):
     current = Storage(storage.game)
     if current.hashes != note["indexes"] or any(current.raw(key) is None for key, _, _ in files):
         raise ClientError(STORAGE, "The new indexes or files could not be read back.")
+    check_space(current, after)
     _check_snapshot(storage, reserved)
     write_atomic(shmem_path, bytes(after.d), _spare(storage, "shmem.new"))
     step("shmem written")
@@ -685,6 +739,7 @@ def add(game, source, step=lambda name: None):
         _check_paths(game)
         storage = Storage(game)
         recover(storage)
+        check_space(storage)
         gone = missing(game, storage)
         repair = repair_wanted(storage)
         if repair and (bad := damaged(storage)):
@@ -707,6 +762,7 @@ def add(game, source, step=lambda name: None):
         size = sum(f["size"] for f in gone)
         if shutil.disk_usage(storage.folder).free < size + SPACE_LEFT:
             raise ClientError(NO_SPACE, "Not enough free space on the disk.", needed=size + SPACE_LEFT)
+        _need_links(storage)
         try:
             write_files(storage, files, step)
         except Exception:

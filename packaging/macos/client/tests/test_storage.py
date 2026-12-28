@@ -21,7 +21,7 @@ class Stop(BaseException):
 
 class Case(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = os.path.realpath(tempfile.mkdtemp())      # (/var is a link on a Mac)
         self.addCleanup(shutil.rmtree, self.tmp)
         self.game = madeup.Game(os.path.join(self.tmp, "game"))
         self.source = self.game.deliver(os.path.join(self.tmp, "files"))
@@ -226,7 +226,7 @@ class Add(Case):
 
     def test_errors_take_everything_back(self):
         start = self.game.state()
-        for function, times in (("replace", 20), ("link", 17)):
+        for function, times in (("replace", 20), ("link", 18)):
             real = getattr(os, function)
             for n in range(1, times + 1):
                 count = [0]
@@ -237,7 +237,7 @@ class Add(Case):
                         raise OSError(28, "No space left on device")
                     real(a, b)
                 with self.subTest(function=function, n=n), mock.patch.object(os, function, fails):
-                    with self.assertRaises(OSError):
+                    with self.assertRaises(common.ClientError if (function, n) == ("link", 1) else OSError):       # (the first one tries it out)
                         st.add(self.game.folder, self.source)
                     self.assertEqual(self.game.state(), start)
         st.add(self.game.folder, self.source)
@@ -362,6 +362,58 @@ class Add(Case):
 
 
 class InUse(Case):
+    def shmem(self, change):
+        path = os.path.join(self.game.archive_folder, "shmem")
+        data = bytearray(common.read(path))
+        change(data)
+        self.game.write("Data/data/shmem", data)
+
+    def test_a_live_file_in_free_space(self):
+        """The first free part starts at 480: there lies the first file. Accepted, the client would write over it."""
+        def change(data):
+            data[0x170 + 1090 * 5:0x175 + 1090 * 5] = (480).to_bytes(5, "big")
+
+        for before in (True, False):            # an addition refuses, and what was added before is not called healthy
+            with self.subTest(before=before):
+                if not before:
+                    st.add(self.game.folder, self.source)
+                good = common.read(os.path.join(self.game.archive_folder, "shmem"))
+                self.shmem(change)
+                self.assertIn("free space", st.data_problem(st.Storage(self.game.folder)))
+                state = self.game.state()
+                self.refused(common.STORAGE, st.add, self.game.folder, self.source)
+                self.assertEqual(self.game.state(), state)
+                self.game.write("Data/data/shmem", good)
+                self.assertIsNone(st.data_problem(st.Storage(self.game.folder)))
+
+    def test_new_entries_against_the_new_table(self):
+        """The table that is about to be written is checked too, not only the one that was there."""
+        with mock.patch.object(st.Shmem, "take"):
+            before = self.game.state()
+            self.refused(common.STORAGE, st.add, self.game.folder, self.source)
+        self.assertEqual({k: v for k, v in self.game.state().items() if ".emberkin-" not in k}, before)
+
+    def test_a_cut_off_archive(self):
+        st.add(self.game.folder, self.source)
+        path = os.path.join(self.game.archive_folder, "data.001")
+        os.truncate(path, 480)
+        s = st.Storage(self.game.folder)
+        self.assertEqual((st.missing(self.game.folder, s), st.repair_wanted(s)), ([], False))      # (these two do not see it)
+        self.assertIn("cut off", st.data_problem(s))
+        self.assertEqual(self.refused(common.STORAGE, st.add, self.game.folder, self.source).details, {"archives": ["data.001"]})
+        os.unlink(path)
+        self.assertIn("cut off", st.data_problem(st.Storage(self.game.folder)))
+        os.unlink(os.path.join(self.game.archive_folder, "shmem"))
+        self.assertIn("shmem", st.data_problem(st.Storage(self.game.folder)))
+
+    def test_a_disk_without_hard_links(self):
+        before = self.game.state()
+        with mock.patch.object(os, "link", side_effect=OSError(45, "Operation not supported")):
+            e = self.refused(common.STORAGE, st.add, self.game.folder, self.source)
+        self.assertTrue(e.details["no_links"])
+        self.assertIn("own disk", str(e))
+        self.assertEqual(self.game.state(), before)
+
     def test_names(self):
         inside = os.path.join(os.path.realpath(self.game.folder), "Data", "data", "shmem")
         for uses, programs in (([("Wow", "u", inside)], ["Wow"]), ([("Wow", "run", inside)], ["Wow"]), ([("mdworker", "r", inside)], None),
