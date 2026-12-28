@@ -48,6 +48,7 @@ struct Service: Equatable {
         let services: [Unit]
         let client_running: Bool?
         let updating, savegame, autosaving, starting, mapdata, macfiles: String?
+        let world_hung: Bool?       // told to end at a logout, and still there minutes later
         var running: Bool { services.contains { ["active","activating","deactivating"].contains($0.state) } }
         /// Work that must not be cut off. The server's own start may be.
         var working: Bool { [updating,savegame,autosaving,mapdata,macfiles].contains { !($0 ?? "").isEmpty } }
@@ -108,39 +109,60 @@ struct Service: Equatable {
         return try JSONDecoder().decode(State.self, from: data)
     }
 
-    enum Quit: Equatable { case ended, refused(String), saving(String), failed }
+    enum Quit: Equatable { case ended, refused(String), saving(String), hung(String), failed }
 
-    /// `session`: the user logs out, restarts or shuts down. The world stops even with somebody in it.
-    func quit(session: Bool = false) async -> Quit {
-        guard let (data, code) = try? await call("/api/l/quit", post: session ? #"{"session":true}"# : "{}") else { return .failed }
-        return Self.answer(data, code)
+    /// What the service is asked to do. `session`: the user logs out, restarts or shuts down. The world stops even with
+    /// somebody in it. `force`: the user gives up a world that hangs. The service stays, only the server ends.
+    enum Request: String { case plain = "{}", session = #"{"session":true}"#, force = #"{"session":true,"force":true}"#
+        /// The word that says it is done. "ok" alone could come from a service that did something else.
+        var done: String? { switch self { case .plain: nil; case .session: "ended"; case .force: "stopped" } }
     }
 
-    static func answer(_ data: Data, _ code: Int) -> Quit {
-        struct Result: Decodable { let ok: Bool; let message, session: String? }
+    func quit(_ request: Request = .plain) async -> Quit {
+        guard let (data, code) = try? await call("/api/l/quit", post: request.rawValue) else { return .failed }
+        return Self.answer(data, code, request)
+    }
+
+    static func answer(_ data: Data, _ code: Int, _ request: Request) -> Quit {
+        struct Result: Decodable { let ok: Bool; let message, session: String?; let hung: Bool? }
         guard let result = try? JSONDecoder().decode(Result.self, from: data) else { return .failed }
-        if code == 200 && result.ok { return .ended }
+        if code == 200 { return result.ok && (request.done == nil || result.session == request.done) ? .ended : .failed }
         let reason = result.message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard code == 409 && !reason.isEmpty else { return .failed }
-        return result.session == "saving" ? .saving(reason) : .refused(reason)
+        guard code == 409 && !result.ok && !reason.isEmpty else { return .failed }
+        if result.session == "saving" { return result.hung == true ? .hung(reason) : .saving(reason) }
+        return .refused(reason)
     }
 
     /// Whether a logout may go on. Only when the service says that world and database have ended, or when there is
     /// nothing to end. A failed or missing answer is no permission: the logout is called off and can be tried again.
-    enum Farewell: Equatable { case go, hold(String) }
+    /// `ask`: the world hangs. The logout is called off just the same, and the user decides about the world.
+    enum Farewell: Equatable { case go, hold(String), ask }
     static func endSession(_ home: URL) async -> Farewell {
         let unsure = tr("Emberkin could not make sure that the game world is saved. Check the launcher, then try again.",
                         "Emberkin konnte nicht sicherstellen, dass die Spielwelt gespeichert ist. Bitte den Launcher prüfen und es dann noch einmal versuchen.")
         guard alive(home) || serverMayRun(home) else { return .go }
         // A service that has died leaves the world behind. A new one takes it over and can stop it in the right order.
         guard let service = try? await start(home) else { return .hold(unsure) }
-        switch await service.quit(session: true) {
+        switch await service.quit(.session) {
         case .ended: return .go
+        case .hung: return .ask
         case .refused(let reason), .saving(let reason): return .hold(reason)
         case .failed:
             try? await Task.sleep(nanoseconds: 1_500_000_000)       // (its answer got lost while it ended?)
             return alive(home) || serverMayRun(home) ? .hold(unsure) : .go
         }
+    }
+
+    /// When the user is asked about a world that hangs without a new logout: once, until it has ended.
+    struct Offer {
+        private var made = false
+        mutating func due(_ hung: Bool, _ free: Bool) -> Bool {
+            if !hung { made = false }
+            guard hung && free && !made else { return false }
+            made = true
+            return true
+        }
+        mutating func asked() { made = true }
     }
 
     /// World or database by the records of the service. A process id can belong to a stranger by now: then the service

@@ -104,10 +104,27 @@ import CryptoKit
         let (update, start) = (try working("updating"), try working("starting"))
         precondition(update && !start)
         print("PASS exact local origin, external links and what counts as busy")
-        func answer(_ text: String, _ code: Int) -> Service.Quit { Service.answer(Data(text.utf8), code) }
+        func answer(_ text: String, _ code: Int, _ request: Service.Request = .plain) -> Service.Quit { Service.answer(Data(text.utf8), code, request) }
         precondition(answer(#"{"ok":true,"message":"Emberkin ist beendet."}"#, 200) == .ended)
         precondition(answer(#"{"ok":false,"message":"Erst das Spiel schließen."}"#, 409) == .refused("Erst das Spiel schließen."))
-        precondition(answer(#"{"ok":false,"session":"saving","message":"x"}"#, 409) == .saving("x"))
+        precondition(answer(#"{"ok":false,"session":"saving","message":"x"}"#, 409, .session) == .saving("x"))
+        precondition(answer(#"{"ok":false,"session":"saving","hung":false,"message":"x"}"#, 409, .session) == .saving("x"))
+        precondition(answer(#"{"ok":false,"session":"saving","hung":true,"message":"x"}"#, 409, .session) == .hung("x"))
+        // For a logout only "ended" counts, for a forced world only "stopped": "ok" alone says nothing about the world.
+        for (request, word, others) in [(Service.Request.session, "ended", ["saving","stopped","Ended",""]), (.force, "stopped", ["saving","ended",""])] {
+            precondition(answer("{\"ok\":true,\"session\":\"\(word)\",\"message\":\"x\"}", 200, request) == .ended)
+            for other in others { precondition(answer("{\"ok\":true,\"session\":\"\(other)\",\"message\":\"x\"}", 200, request) == .failed) }
+            for text in [#"{"ok":true,"message":"x"}"#, #"{"ok":true,"session":null}"#, "{\"ok\":false,\"session\":\"\(word)\",\"message\":\"x\"}"] {
+                precondition(answer(text, 200, request) == .failed)
+            }
+            precondition(answer("{\"ok\":true,\"session\":\"\(word)\",\"message\":\"x\"}", 409, request) == .failed)
+        }
+        // Asked by itself once for each time the world hangs, and not over another question.
+        var offer = Service.Offer()
+        let asked = [(false,true),(true,false),(true,true),(true,true),(false,true),(true,true)].map { offer.due($0.0, $0.1) }
+        precondition(asked == [false,false,true,false,false,true])
+        offer.asked()
+        precondition(!offer.due(true, true) && !offer.due(false, true) && offer.due(true, true))
         for (text, code) in [(#"{"ok":false,"message":"  "}"#, 409), (#"{"ok":false}"#, 409), (#"{"ok":false,"message":"x"}"#, 500),
                              (#"{"ok":true}"#, 500), ("<html>", 403), ("", 0)] {
             precondition(answer(text, code) == .failed)
@@ -277,10 +294,18 @@ import CryptoKit
         let running = try await Service.start(home)
         for (quit, reason) in [(#"409 {"ok":false,"session":"saving","message":"still saving"}"#, "still saving"),
                                (#"409 {"ok":false,"message":"an update runs"}"#, "an update runs"), (#"500 {"ok":false,"message":"x"}"#, nil),
+                               (#"200 {"ok":true,"message":"x"}"#, nil), (#"200 {"ok":true,"session":"saving","message":"x"}"#, nil),
                                ("200 nonsense", nil), ("0", nil)] as [(String, String?)] {        // (0: closes without an answer)
             let (result, alive) = try await farewell(quit)
             guard case .hold(let why) = result, alive, reason == nil || why == reason else { fatalError("\(quit): \(result)") }
         }
+        let hung = try await farewell(#"409 {"ok":false,"session":"saving","hung":true,"message":"x"}"#)
+        precondition(hung == (.ask, true))
+        try Data(#"200 {"ok":true,"session":"stopped","message":"x"}"#.utf8).write(to:run.appendingPathComponent("quit"))
+        let forced = await running.quit(.force)
+        precondition(forced == .ended)
+        let body = try String(contentsOf:run.appendingPathComponent("asked"), encoding:.utf8)
+        precondition(body == #"{"force": true, "session": true}"#)
         let gone = try await farewell(#"200 {"ok":true,"session":"ended","message":"x"}"#)
         precondition(gone.0 == .go)
         try await end(running)

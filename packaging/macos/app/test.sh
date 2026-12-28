@@ -54,7 +54,9 @@ class Handler(BaseHTTPRequestHandler):
         code, _, body = open(os.path.join(run, "quit")).read().partition(" ")
         if code == "0": return
         assert self.path == "/api/l/quit" and self.headers["X-Admin-Token"] == token
-        assert json.loads(self.rfile.read(int(self.headers["Content-Length"]))) == {"session": True}
+        asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        assert asked in ({"session": True}, {"session": True, "force": True})
+        with open(os.path.join(run, "asked"), "w") as f: json.dump(asked, f, sort_keys=True)
         self.send_response(int(code))
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
