@@ -12,6 +12,7 @@ with exit code N."""
 
 import argparse
 import contextlib
+import hashlib
 import json
 import os
 import plistlib
@@ -25,10 +26,11 @@ import time
 
 import app
 import storage
-from common import (BUILD, FILES, FLAVOR, IN_USE, NOT_READY, NOT_STARTED, WRONG_MAC, ClientError, locked, programs_in, read,
+from common import (BUILD, FILES, FLAVOR, IN_USE, NOT_READY, NOT_STARTED, WRONG_MAC, ClientError, locked, own_folder, programs_in, read,
                     refuse_if_used, write_atomic)
 
 NOBODY = "127.0.0.1:9"              # the client's version and CDN requests: no program answers there
+KEEP = 5                            # folders of the last starts, for their logs
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -51,14 +53,15 @@ def check(args):
     need_mac()
     row = storage.game_row(args.game)
     data = storage.Storage(args.game)
-    gone, repair = storage.missing(args.game, data), storage.repair_wanted(data)
+    gone, repair, damage = storage.missing(args.game, data), storage.repair_wanted(data), storage.data_problem(data)
     original, copy = app.paths(args.game, args.app)
     problem = app.original_problem(original)
-    up_to_date = problem is None and os.path.exists(args.library) and app.ready(copy, app.recipe(original, args.library))
-    state = "ready" if up_to_date else "old" if os.path.exists(copy) else "none"
+    ours = read(args.library) if os.path.exists(args.library) else b""
+    up_to_date = problem is None and app.library_problem(ours) is None and app.difference(copy, original, ours) is None
+    state = "ready" if up_to_date else "old" if os.path.lexists(copy) else "none"
     size = sum(f["size"] for f in gone)
-    return {"ready": state == "ready" and not gone and not repair, "build": row["Version"], "original": original, "original_problem": problem,
-            "copy": copy, "copy_state": state, "missing": len(gone), "missing_bytes": size, "repair_wanted": repair,
+    return {"ready": state == "ready" and not gone and not repair and not damage, "build": row["Version"], "original": original, "original_problem": problem,
+            "copy": copy, "copy_state": state, "missing": len(gone), "missing_bytes": size, "repair_wanted": repair, "data_problem": damage,
             "free_bytes": shutil.disk_usage(args.game).free, "used_by": programs_in(args.game)}
 
 
@@ -129,37 +132,48 @@ def start(args):
         return _start_locked(args)
 
 
+def _start_folder(data, game):
+    """(HOME for the client, its folder for temporary files, a new folder for this start). Each game folder has its own, so
+    that two of them share neither state nor logs; a start's folder is read by nobody else and never used again."""
+    os.makedirs(data, exist_ok=True)
+    mine = own_folder(os.path.join(os.path.realpath(data), "native-client"))
+    mine = own_folder(os.path.join(mine, hashlib.sha256(os.fsencode(os.path.realpath(game))).hexdigest()[:16]))
+    old = [os.path.join(mine, n) for n in os.listdir(mine) if n.startswith("start-")]
+    old = sorted((p for p in old if not os.path.islink(p) and os.path.isdir(p)), key=lambda p: os.lstat(p).st_mtime)
+    for path in old[:len(old) - KEEP + 1] if len(old) >= KEEP else []:
+        shutil.rmtree(path, ignore_errors=True)
+    for path in old:                # (a start that was killed: nobody will read these orders any more)
+        with contextlib.suppress(OSError):
+            os.unlink(os.path.join(path, "start.plist"))
+    return own_folder(os.path.join(mine, "home")), own_folder(os.path.join(mine, "tmp")), tempfile.mkdtemp(prefix="start-", dir=mine)
+
+
 def _start_locked(args):
     game, copy = args.game, app.paths(args.game, args.app)
-    if not app.ready(copy[1], app.recipe(copy[0], args.library) if os.path.exists(copy[0]) else None):
-        raise ClientError(NOT_READY, "The copy of the client is missing or old (command: prepare).")
+    # The copy itself, against the player's original and our own library, at every start. Whatever differs: a new copy.
+    made = app.prepare_locked(game, args.library, args.app)
     if programs_in(copy[1]):
         raise ClientError(IN_USE, "The game is running already.")
     data = storage.Storage(game)
+    if (problem := storage.data_problem(data)):
+        raise ClientError(NOT_READY, problem, data_problem=problem)
     if (gone := storage.missing(game, data)):
         raise ClientError(NOT_READY, f"{len(gone)} data files for the Mac are missing (commands: missing, add).", missing=len(gone))
     if storage.repair_wanted(data):
         raise ClientError(NOT_READY, "The client asks for a repair of its data (command add checks it).", missing=0)
-    folder = os.path.join(os.path.realpath(args.data), "native-client")
-    home = os.path.join(folder, "home")
-    temporary = os.path.join(folder, "tmp")         # (locks and a keychain of the client's own)
-    for path in (home, temporary):
-        os.makedirs(path, exist_ok=True)
-    os.chmod(folder, 0o700)
+    home, temporary, folder = _start_folder(args.data, game)
     refuse_if_used(game)
     storage.localize_build_info(game, args.servers)
     set_portal(game, args.portal)
 
-    status, log = os.path.join(folder, "status.json"), os.path.join(folder, "client.log")
-    with contextlib.suppress(FileNotFoundError):
-        os.unlink(status)
-    orders = {"status": status, "log": log, "servers": args.servers,
+    status, log, handover = (os.path.join(folder, n) for n in ("status.json", "client.log", "start.plist"))
+    orders = {"emberkin": "start-1", "servers": args.servers,
               "hosts": sorted({args.portal.split(":")[0], args.servers.split(":")[0]}), "options": {}}
     arguments = []
     if args.login:
         orders["options"] = {"WEB_TOKEN": login_text(args.login), "GAME_ACCOUNT": "WoW1"}
         arguments = ["-launcherlogin"]
-    fd, handover = tempfile.mkstemp(prefix="start-", dir=folder)        # (0600; the library deletes it at once)
+    fd = os.open(handover, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)      # (the library deletes it at once)
     process = None
     try:
         with open(fd, "wb") as f:
@@ -197,7 +211,7 @@ def _start_locked(args):
     if args.wait:
         while process.poll() is None if process else _alive(state["pid"]):
             time.sleep(0.5)
-    return {"pid": state["pid"], "log": log, **({"client_code": process.returncode} if process and args.wait else {})}
+    return {"pid": state["pid"], "log": log, "app_changed": made["changed"], **({"client_code": process.returncode} if process and args.wait else {})}
 
 
 def main(argv=None):

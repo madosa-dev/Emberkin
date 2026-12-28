@@ -2,6 +2,7 @@
 (test_library.c) needs a Mac with Apple's command line tools."""
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -49,6 +50,10 @@ def universal(*parts):
     return out
 
 
+def library(text=b"", kind=app.FOR_PLAYERS):
+    return program(uuid="11" * 16) + kind + text
+
+
 class Case(unittest.TestCase):
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp())
@@ -68,7 +73,7 @@ class Case(unittest.TestCase):
         self.put("_CodeSignature/x", b"x")
         self.library = os.path.join(self.tmp, "library")
         with open(self.library, "wb") as f:
-            f.write(b"library")
+            f.write(library())
 
     def put(self, name, data):
         with open(os.path.join(self.original, "Contents", name), "wb") as f:
@@ -122,7 +127,7 @@ class Prepare(Case):
     def test_copy(self):
         before = self.files(self.original)
         with mock.patch.object(app, "original_problem", return_value=None):
-            self.assertEqual(app.prepare(self.game.folder, self.library), {"changed": True, "app": self.copy})
+            self.assertEqual(app.prepare(self.game.folder, self.library), {"changed": True, "app": self.copy, "why": "there is none"})
             made = self.files(self.copy)
             self.assertEqual(sorted(made), sorted(["Contents/Info.plist", "Contents/MacOS/" + app.PROGRAM, "Contents/Resources/icon",
                                                    "Contents/Frameworks/" + app.LIBRARY]))
@@ -132,9 +137,74 @@ class Prepare(Case):
             with open(self.library, "ab") as f:         # a new version of Emberkin
                 f.write(b"2")
             self.assertEqual(app.prepare(self.game.folder, self.library)["changed"], True)
-            self.assertEqual(self.files(self.copy)["Contents/Frameworks/" + app.LIBRARY], b"library2")
+            self.assertEqual(self.files(self.copy)["Contents/Frameworks/" + app.LIBRARY], library(b"2"))
         self.assertEqual(self.files(self.original), before)
         self.assertEqual([n for n in os.listdir(os.path.dirname(self.copy)) if n.startswith(".emb")], [])
+
+    def change(self, name, data=None):
+        path = os.path.join(self.copy, "Contents", name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "r+b" if data is None else "wb") as f:
+            if data is None:
+                f.seek(-1, os.SEEK_END)
+            f.write(data or b"\xBB")
+
+    def test_any_other_copy_is_built_anew(self):
+        """The seal is whole each time (codesign says yes to everything here) and the copy names the right recipe: only
+        the comparison with the original and our library tells."""
+        with mock.patch.object(app, "original_problem", return_value=None):
+            app.prepare(self.game.folder, self.library)
+            good = self.files(self.copy)
+            info = plistlib.loads(good["Contents/Info.plist"])
+            for name, change in {
+                    "Contents/MacOS/" + app.PROGRAM: lambda: self.change("MacOS/" + app.PROGRAM),
+                    "Contents/Frameworks/" + app.LIBRARY: lambda: self.change("Frameworks/" + app.LIBRARY),
+                    "Contents/Frameworks/other.dylib": lambda: self.change("Frameworks/other.dylib", b"x"),
+                    "Contents/Helpers": lambda: self.change("Helpers/Voice.app/x", b"x"),
+                    "Contents/Resources/icon": lambda: self.change("Resources/icon", b"other"),
+                    "Contents/Info.plist": lambda: self.change("Info.plist", plistlib.dumps(
+                        dict(info, LSEnvironment={"DYLD_INSERT_LIBRARIES": "/tmp/x"}))),
+                    os.path.join("Contents/MacOS", app.PROGRAM): lambda: self.change("MacOS/" + app.PROGRAM, program())}.items():
+                with self.subTest(name=name):
+                    change()
+                    self.assertEqual(app.prepare(self.game.folder, self.library), {"changed": True, "app": self.copy, "why": name})
+                    self.assertEqual(self.files(self.copy), good)
+            os.unlink(os.path.join(self.copy, "Contents/Frameworks", app.LIBRARY))
+            self.assertTrue(app.prepare(self.game.folder, self.library)["changed"])
+            elsewhere = os.path.join(self.tmp, "elsewhere.app")
+            os.rename(self.copy, elsewhere)
+            os.symlink(elsewhere, self.copy)
+            self.assertTrue(app.prepare(self.game.folder, self.library)["changed"])
+            self.assertFalse(os.path.islink(self.copy))
+            self.assertEqual(self.files(elsewhere), good)
+
+    def test_a_signature_does_not_count(self):
+        """codesign replaces the signature and changes four numbers; the program stays the same one."""
+        def signed(by):
+            data = bytearray(program(room=600))
+            n, size = struct.unpack_from("<2I", data, 16)
+            p, end = 32 + size, len(data)
+            data[p:p + 72] = struct.pack("<2I16s4Q4I", app.LC_SEGMENT_64, 72, b"__LINKEDIT", 0x100004000, 0x4000 + len(by), 0, len(by), 1, 1, 0, 0)
+            data[p + 72:p + 88] = struct.pack("<4I", app.LC_CODE_SIGNATURE, 16, end, len(by))
+            struct.pack_into("<2I", data, 16, n + 2, size + 88)
+            return bytes(data) + by
+        self.assertNotEqual(signed(b"Blizzard" * 9), signed(b"ad hoc"))
+        self.assertEqual(app.unsigned(signed(b"Blizzard" * 9)), app.unsigned(signed(b"ad hoc")))
+        other = bytearray(signed(b"ad hoc"))
+        other[-10] ^= 1
+        self.assertNotEqual(app.unsigned(signed(b"ad hoc")), app.unsigned(bytes(other)))
+
+    def test_only_the_library_for_players(self):
+        app.prepare(self.game.folder, self.library)
+        before = self.files(self.copy)
+        for data in (library(kind=app.FOR_TESTS), library() + app.FOR_TESTS, program(), b"library", b"", library()[:500], None):
+            os.unlink(self.library)
+            if data is not None:
+                with open(self.library, "wb") as f:
+                    f.write(data)
+                self.assertIsNotNone(app.library_problem(data))
+            self.refused(common.UNEXPECTED, app.prepare, self.game.folder, self.library)
+            self.assertEqual(self.files(self.copy), before)
 
     def test_interrupted(self):
         backup = os.path.join(os.path.dirname(self.copy), ".emberkin-app-backup")
@@ -170,22 +240,23 @@ class Prepare(Case):
 CLIENT = """#!%s
 import json, os, plistlib, stat, sys
 path = os.environ.pop("EMBERKIN_CLIENT_START")
+status = os.path.join(os.path.dirname(path), "status.json")
 mode = stat.S_IMODE(os.stat(path).st_mode)
 orders = plistlib.load(open(path, "rb"))
 os.unlink(path)
 seen = {"mode": mode, "orders": orders, "arguments": sys.argv[1:], "environment": dict(os.environ), "folder": os.getcwd()}
 json.dump(seen, open(os.path.join(os.environ["HOME"], "seen"), "w"))
 if os.path.exists(os.path.join(os.environ["HOME"], "fail")):
-    json.dump({"state": "failed", "pid": os.getpid(), "code": 74, "message": "seed: found 0 times"}, open(orders["status"], "w"))
+    json.dump({"state": "failed", "pid": os.getpid(), "code": 74, "message": "seed: found 0 times"}, open(status, "w"))
     sys.exit(74)
-json.dump({"state": "ready", "pid": os.getpid(), "code": 0, "message": ""}, open(orders["status"], "w"))
+json.dump({"state": "ready", "pid": os.getpid(), "code": 0, "message": ""}, open(status, "w"))
 """
 
 
 class Start(Case):
     def setUp(self):
         super().setUp()
-        mock.patch.object(app, "ready", return_value=True).start()
+        self.prepared = mock.patch.object(app, "prepare_locked", return_value={"changed": False, "app": self.copy}).start()
         self.data = os.path.join(self.tmp, "data")
         os.makedirs(os.path.join(self.copy, "Contents", "MacOS"))
         path = os.path.join(self.copy, "Contents", "MacOS", app.PROGRAM)
@@ -198,10 +269,15 @@ class Start(Case):
         code, answer = self.command("start", "--library", self.library, "--data", self.data, "--portal", "127.0.0.1:1119", "--direct",
                                     "--wait", *args, given=given)
         self.assertNotIn(WORD, json.dumps(answer))
-        folder = os.path.join(self.data, "native-client")
-        self.assertEqual([n for n in os.listdir(folder) if n.startswith("start-")], [])
-        with open(os.path.join(folder, "home", "seen"), encoding="utf-8") as f:
+        for folder, _, names in os.walk(os.path.join(self.data, "native-client")):
+            self.assertNotIn("start.plist", names)
+            self.assertEqual(os.stat(folder).st_mode & 0o077, 0, folder)
+        with open(os.path.join(self.mine(), "home", "seen"), encoding="utf-8") as f:
             return code, answer, json.load(f)
+
+    def mine(self, game=None):
+        name = hashlib.sha256(os.fsencode(game or self.game.folder)).hexdigest()[:16]
+        return os.path.join(self.data, "native-client", name)
 
     def test_login_text_only_in_the_file(self):
         path = os.path.join(self.tmp, "login")
@@ -214,7 +290,7 @@ class Start(Case):
             self.assertEqual(seen["arguments"], ["-launcherlogin"])
             self.assertNotIn(WORD, json.dumps([seen["arguments"], seen["environment"]]))
             self.assertEqual(seen["orders"]["hosts"], ["127.0.0.1"])
-            self.assertEqual(seen["folder"], self.game.folder)
+            self.assertEqual((seen["folder"], seen["orders"]["emberkin"]), (self.game.folder, "start-1"))
         for folder, _, names in os.walk(self.data):     # and nowhere afterwards (this test's own client wrote "seen")
             for name in names:
                 if name != "seen":
@@ -239,8 +315,9 @@ class Start(Case):
         self.assertEqual(nativeclient.storage.game_row(self.game.folder)["CDN Hosts"], nativeclient.NOBODY)
 
     def test_client_refuses(self):
-        os.makedirs(os.path.join(self.data, "native-client", "home"))
-        with open(os.path.join(self.data, "native-client", "home", "fail"), "w", encoding="utf-8"):
+        os.makedirs(os.path.join(self.mine(), "home"), 0o700)
+        os.chmod(self.data, 0o700)
+        with open(os.path.join(self.mine(), "home", "fail"), "w", encoding="utf-8"):
             pass
         code, answer, _ = self.start()
         self.assertEqual((code, answer["client_code"]), (common.NOT_STARTED, 74))
@@ -261,8 +338,63 @@ class Start(Case):
         self.game.write("Data/data/CASCRepair.mrk", b"0")
         self.assertEqual(self.command(*args)[1]["code"], common.NOT_READY)
         self.command("add", "--from", self.tmp)
-        app.ready.return_value = False
-        self.assertEqual(self.command(*args)[0], common.NOT_READY)
+        with mock.patch.object(nativeclient.storage, "data_problem", return_value="cut off"):
+            self.assertEqual(self.command(*args)[1]["message"], "cut off")
+        self.prepared.side_effect = common.ClientError(common.WRONG_APP, "no original")
+        self.assertEqual(self.command(*args)[0], common.WRONG_APP)
+
+    def test_the_copy_is_checked_at_every_start(self):
+        """The real check: a copy that is not ours never runs; without the original there is nothing to compare with."""
+        self.prepared.stop()
+        mock.patch.stopall()
+        ran = os.path.join(self.tmp, "ran")
+        path = os.path.join(self.copy, "Contents", "MacOS", app.PROGRAM)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(f"#!/bin/sh\ntouch '{ran}'\n")
+        with open(os.path.join(self.copy, "Contents", "Info.plist"), "wb") as f:
+            plistlib.dump({"EmberkinRecipe": app.recipe(self.original, common.read(self.library))}, f)
+        args = ("start", "--library", self.library, "--data", self.data, "--portal", "127.0.0.1:1", "--direct", "--login", "-")
+        shutil.rmtree(self.original)
+        for original in (False, True):
+            with self.subTest(original=original), mock.patch.object(common, "_uses", return_value=[]), \
+                    mock.patch.object(nativeclient, "need_mac"), mock.patch.object(app, "_codesign", return_value=(True, "")):
+                self.assertEqual(self.command(*args, given=WORD)[0], common.WRONG_APP)
+                self.assertFalse(os.path.exists(ran))
+
+    def test_two_game_folders(self):
+        """Nothing in common: neither the state nor the logs of the last start."""
+        other = madeup.Game(os.path.join(self.tmp, "other")).folder
+        folders = [nativeclient._start_folder(self.data, game) for game in (self.game.folder, other, self.game.folder)]
+        self.assertEqual(folders[0][:2], folders[2][:2])
+        self.assertEqual(len({f for start in folders for f in start}), 7)
+
+    def test_nothing_through_links(self):
+        """Something else in the place of our folder is neither followed nor changed, and old starts are cleaned up in it only."""
+        elsewhere = os.path.join(self.tmp, "elsewhere")
+        os.makedirs(os.path.join(elsewhere, "start-old"))
+        os.chmod(elsewhere, 0o755)
+        with open(os.path.join(elsewhere, "start-old", "start.plist"), "w", encoding="utf-8") as f:
+            f.write("not ours")
+        os.makedirs(self.data)
+        os.symlink(elsewhere, os.path.join(self.data, "native-client"))
+        args = ("start", "--library", self.library, "--data", self.data, "--portal", "127.0.0.1:1", "--direct")
+        self.assertEqual(self.command(*args)[0], common.FILES)
+        os.unlink(os.path.join(self.data, "native-client"))
+        for i in range(nativeclient.KEEP + 3):
+            nativeclient._start_folder(self.data, self.game.folder)
+        os.symlink(os.path.join(elsewhere, "start-old"), os.path.join(self.mine(), "start-0"))
+        nativeclient._start_folder(self.data, self.game.folder)
+        kept = [n for n in os.listdir(self.mine()) if n.startswith("start-") and n != "start-0"]
+        self.assertEqual(len(kept), nativeclient.KEEP)
+        self.assertEqual(common.read(os.path.join(elsewhere, "start-old", "start.plist")), b"not ours")
+        self.assertEqual(os.stat(elsewhere).st_mode & 0o777, 0o755)
+
+    def test_orders_of_a_killed_start_are_removed(self):
+        _, _, folder = nativeclient._start_folder(self.data, self.game.folder)
+        with open(os.path.join(folder, "start.plist"), "w", encoding="utf-8") as f:
+            f.write(WORD)
+        nativeclient._start_folder(self.data, self.game.folder)
+        self.assertEqual(os.listdir(folder), [])
 
 
 class Commands(Case):
@@ -275,6 +407,9 @@ class Commands(Case):
             self.assertEqual(self.command("add", "--from", source)[1]["added"], len(self.game.gone))
             self.assertEqual(self.command("prepare", "--library", self.library)[1]["changed"], True)
             self.assertEqual(self.command("check", "--library", self.library)[1]["ready"], True)
+            with mock.patch.object(nativeclient.storage, "data_problem", return_value="cut off"):
+                answer = self.command("check", "--library", self.library)[1]
+                self.assertEqual((answer["ready"], answer["data_problem"]), (False, "cut off"))
         self.assertEqual(self.command("missing")[1]["files"], [])
 
     def test_unexpected_error_is_json_too(self):
@@ -315,7 +450,7 @@ class Library(unittest.TestCase):
             subprocess.run(["xcrun", "clang", "-arch", "arm64", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-fblocks",
                             "-framework", "CoreFoundation", "-framework", "Foundation", "-framework", "SystemConfiguration", "-lobjc",
                             "-DEMBERKINPATCH_TEST", "-o", out, os.path.join(HERE, "test_library.c")], check=True)
-            done = subprocess.run([out, tmp], capture_output=True, text=True, check=False)
+            done = subprocess.run([out, os.path.realpath(tmp)], capture_output=True, text=True, check=False)
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
             self.assertIn("all good", done.stdout)
 

@@ -15,7 +15,7 @@ import shutil
 import struct
 import subprocess
 
-from common import BUILD, FLAVOR, IN_USE, SIGNING, WRONG_APP, ClientError, locked, programs_in, read, sha256
+from common import BUILD, FLAVOR, IN_USE, SIGNING, UNEXPECTED, WRONG_APP, ClientError, locked, programs_in, read, sha256
 
 ORIGINAL = "World of Warcraft Classic.app"
 PROGRAM = "World of Warcraft Classic"           # in Contents/MacOS, the name stays
@@ -29,7 +29,8 @@ RECIPE = "1"                                    # raise it when prepare() builds
 LEFT_OUT = ("Contents/Helpers", "Contents/_CodeSignature")
 
 MAGIC_64, FAT, ARM64 = 0xFEEDFACF, 0xCAFEBABE, 0x0100000C
-LC_SEGMENT_64, LC_UUID, LC_LOAD_DYLIB = 0x19, 0x1B, 0xC
+LC_SEGMENT_64, LC_UUID, LC_LOAD_DYLIB, LC_CODE_SIGNATURE = 0x19, 0x1B, 0xC, 0x1D
+FOR_PLAYERS, FOR_TESTS = b"EMBERKIN-NATIVE-CLIENT-1\0", b"EMBERKIN-NATIVE-CLIENT-TEST-BUILD\0"       # in the library
 
 
 # ------------------------------------------------------------------ the program file
@@ -87,6 +88,28 @@ def add_library(data, path):
     return bytes(out)
 
 
+def unsigned(data):
+    """A program without its signature and without the four numbers that signing changes: equal for the same program,
+    whoever signed it."""
+    out, end = bytearray(data), len(data)
+    for kind, p, _ in load_commands(data):
+        if kind == LC_CODE_SIGNATURE:
+            end = struct.unpack_from("<I", data, p + 8)[0]
+            out[p + 8:p + 16] = bytes(8)
+        elif kind == LC_SEGMENT_64 and data[p + 8:p + 24].rstrip(b"\0") == b"__LINKEDIT":
+            out[p + 32:p + 40] = out[p + 48:p + 56] = bytes(8)
+    return bytes(out[:end])
+
+
+def library_problem(data):
+    """Why this is not Emberkin's library for players, or None. A build for tests leaves parts of the protection out."""
+    try:
+        whole = arm64_slice(data) == data and FOR_PLAYERS in data and FOR_TESTS not in data
+    except (ClientError, struct.error):
+        whole = False
+    return None if whole else "Emberkin's library for the client is damaged or a test build. Install Emberkin again."
+
+
 # ------------------------------------------------------------------ signatures
 def _codesign(*args):
     try:
@@ -124,10 +147,65 @@ def paths(game, app=None):
     return app or os.path.join(folder, ORIGINAL), os.path.join(folder, COPY)
 
 
+def _info(app, made_of):
+    """The copy's Info.plist"""
+    with open(os.path.join(app, "Contents", "Info.plist"), "rb") as f:
+        info = plistlib.load(f)
+    info.update(CFBundleIdentifier=IDENTIFIER, CFBundleName="Emberkin Classic", EmberkinRecipe=made_of)
+    return info
+
+
+def _files(app, without=()):
+    """{path inside: "folder", the link's target, or (hash, can run)} of a whole app"""
+    out = {}
+    for folder, folders, names in os.walk(app):
+        inside = os.path.relpath(folder, app)
+        for name in folders + names:
+            path, key = os.path.join(folder, name), os.path.normpath(os.path.join(inside, name))
+            if key in without:
+                continue
+            out[key] = os.readlink(path) if os.path.islink(path) else "folder" if os.path.isdir(path) \
+                else (sha256(read(path)), os.access(path, os.X_OK)) if os.path.isfile(path) else "?"
+        folders[:] = [n for n in folders if os.path.normpath(os.path.join(inside, n)) not in without]
+    return out
+
+
+def difference(copy, app, library):
+    """What the copy has that is not from the original and our library as they are now, or None. Nothing the copy says
+    about itself counts. (Whether the original is Blizzard's: original_problem.)"""
+    program, info = os.path.join("Contents", "MacOS", PROGRAM), os.path.join("Contents", "Info.plist")
+    ours = os.path.join("Contents", "Frameworks", LIBRARY)
+    if not os.path.lexists(copy):
+        return "there is none"
+    if os.path.islink(copy):
+        return "it is a link"
+    try:
+        there, want = _files(copy, ("Contents/_CodeSignature",)), _files(app, LEFT_OUT)
+        for path in (program, info, ours):
+            if not isinstance(there.pop(path, None), tuple):
+                return path
+        want.pop(program)
+        want.pop(info)
+        want["Contents/Frameworks"] = "folder"
+        if there != want:
+            return sorted(k for k in there.keys() | want.keys() if there.get(k) != want.get(k))[0]
+        if unsigned(read(os.path.join(copy, program))) != unsigned(add_library(arm64_slice(read(os.path.join(app, program))), LOAD_PATH)):
+            return program
+        if unsigned(read(os.path.join(copy, ours))) != unsigned(library):
+            return ours
+        if copy_info(copy) != _info(app, recipe(app, library)):
+            return info
+    except (OSError, ValueError, KeyError, struct.error, plistlib.InvalidFileException, ClientError):
+        return "it cannot be compared"
+    if not _codesign("--verify", "--deep", "--strict", f'-R=identifier "{IDENTIFIER}"', copy)[0]:
+        return "its seal"
+    return None
+
+
 def recipe(app, library):
-    """What the copy is made of, as one hash: the same again needs no new copy."""
+    """What the copy is made of, as one hash, for its Info.plist: a new number where only our way of building changed."""
     program = hashlib.sha256(read(os.path.join(app, "Contents", "MacOS", PROGRAM))).hexdigest()
-    return sha256("\n".join((RECIPE, COPY, IDENTIFIER, program, sha256(read(library)))).encode())
+    return sha256("\n".join((RECIPE, COPY, IDENTIFIER, program, sha256(library))).encode())
 
 
 def copy_info(copy):
@@ -136,12 +214,6 @@ def copy_info(copy):
             return plistlib.load(f)
     except (OSError, ValueError, plistlib.InvalidFileException):
         return {}
-
-
-def ready(copy, want=None):
-    """Whether the copy is whole (and, with `want`, made of just that)."""
-    made = copy_info(copy).get("EmberkinRecipe")
-    return bool(made) and (want is None or made == want) and _codesign("--verify", "--deep", "--strict", copy)[0]
 
 
 def _exchange(new, old):
@@ -166,40 +238,53 @@ def _build(app, new, library, made_of):
         f.write(data)
     os.chmod(program, 0o755)
     os.mkdir(os.path.join(contents, "Frameworks"))
-    copied = shutil.copyfile(library, os.path.join(contents, "Frameworks", LIBRARY))
-    with open(os.path.join(contents, "Info.plist"), "rb") as f:
-        info = plistlib.load(f)
-    info.update(CFBundleIdentifier=IDENTIFIER, CFBundleName="Emberkin Classic", EmberkinRecipe=made_of)
+    copied = os.path.join(contents, "Frameworks", LIBRARY)
+    with open(copied, "wb") as f:
+        f.write(library)
+    info = _info(app, made_of)
     with open(os.path.join(contents, "Info.plist"), "wb") as f:
         plistlib.dump(info, f)
     _sign(copied)
     _sign(new, "--identifier", IDENTIFIER)
-    if not _codesign("--verify", "--deep", "--strict", new)[0]:
-        raise ClientError(SIGNING, "The signed copy of the client does not pass the check.")
+    if (what := difference(new, app, library)):
+        raise ClientError(SIGNING, "The copy of the client does not pass its own check.", differs=what)
 
 
 def prepare(game, library, app=None):
     """Builds the copy, or leaves it when it is what it should be. Interrupted, the old copy (or none) is there."""
-    original, copy = paths(game, app)
     with locked(game):
-        folder = os.path.dirname(copy)
-        new = os.path.join(folder, ".emberkin-app")
-        for path in (new, new + "-old"):        # only the two names used by _build and _exchange
-            if os.path.lexists(path):
-                shutil.rmtree(path)
-        if (problem := original_problem(original)):
-            raise ClientError(WRONG_APP, problem)
-        made_of = recipe(original, library)
-        if ready(copy, made_of):
-            return {"changed": False, "app": copy}
-        if programs_in(copy):
-            raise ClientError(IN_USE, "The game is running. Close it first.")
-        try:
-            _build(original, new, library, made_of)
-            if os.path.lexists(copy):
-                _exchange(new, copy)
-            else:
-                os.rename(new, copy)
-        finally:
-            shutil.rmtree(new, ignore_errors=True)
-        return {"changed": True, "app": copy}
+        return prepare_locked(game, library, app)
+
+
+def prepare_locked(game, library, app=None):
+    original, copy = paths(game, app)
+    folder = os.path.dirname(copy)
+    new = os.path.join(folder, ".emberkin-app")
+    for path in (new, new + "-old"):            # only the two names used by _build and _exchange
+        if os.path.islink(path):
+            os.unlink(path)
+        elif os.path.lexists(path):
+            shutil.rmtree(path)
+    try:
+        ours = read(library)
+    except OSError:
+        raise ClientError(UNEXPECTED, "Emberkin's library for the client is missing. Install Emberkin again.") from None
+    if (problem := library_problem(ours)):
+        raise ClientError(UNEXPECTED, problem)
+    if (problem := original_problem(original)):
+        raise ClientError(WRONG_APP, problem)
+    if (what := difference(copy, original, ours)) is None:
+        return {"changed": False, "app": copy}
+    if programs_in(copy):
+        raise ClientError(IN_USE, "The game is running. Close it first.")
+    try:
+        _build(original, new, ours, recipe(original, ours))
+        if os.path.islink(copy):
+            os.unlink(copy)
+        if os.path.lexists(copy):
+            _exchange(new, copy)
+        else:
+            os.rename(new, copy)
+    finally:
+        shutil.rmtree(new, ignore_errors=True)
+    return {"changed": True, "app": copy, "why": what}

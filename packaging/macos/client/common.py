@@ -4,6 +4,7 @@ import contextlib
 import fcntl
 import hashlib
 import os
+import stat
 import subprocess
 import sys
 
@@ -11,6 +12,7 @@ BUILD = "1.14.2.42597"
 FLAVOR = "_classic_era_"
 
 # Exit codes of nativeclient.py (0: done, 1: unexpected, 2: wrong arguments)
+UNEXPECTED = 1
 WRONG_GAME, IN_USE, NO_SPACE, STORAGE, FILES, WRONG_APP, SIGNING, NOT_READY, WRONG_MAC, NOT_STARTED = range(10, 20)
 
 
@@ -52,6 +54,26 @@ def write_atomic(path, data, temporary, mode=None):
         os.fsync(f.fileno())
     os.replace(temporary, path)
     sync_folder(os.path.dirname(path))
+
+
+def own_folder(path):
+    """A folder of the user's own that nobody else can open, made if there is none. Never a link: what is written or
+    cleaned up in it must not be somewhere else."""
+    with contextlib.suppress(FileExistsError):
+        os.mkdir(path, 0o700)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        raise ClientError(FILES, "In Emberkin's data folder something else lies in the place of a folder.", path=path) from None
+    try:
+        st = os.fstat(fd)
+        if st.st_uid != os.getuid():
+            raise ClientError(FILES, "A folder in Emberkin's data folder belongs to somebody else.", path=path)
+        if stat.S_IMODE(st.st_mode) != 0o700:
+            os.fchmod(fd, 0o700)
+    finally:
+        os.close(fd)
+    return path
 
 
 @contextlib.contextmanager
