@@ -107,6 +107,7 @@ import CryptoKit
         func answer(_ text: String, _ code: Int) -> Service.Quit { Service.answer(Data(text.utf8), code) }
         precondition(answer(#"{"ok":true,"message":"Emberkin ist beendet."}"#, 200) == .ended)
         precondition(answer(#"{"ok":false,"message":"Erst das Spiel schließen."}"#, 409) == .refused("Erst das Spiel schließen."))
+        precondition(answer(#"{"ok":false,"session":"saving","message":"x"}"#, 409) == .saving("x"))
         for (text, code) in [(#"{"ok":false,"message":"  "}"#, 409), (#"{"ok":false}"#, 409), (#"{"ok":false,"message":"x"}"#, 500),
                              (#"{"ok":true}"#, 500), ("<html>", 403), ("", 0)] {
             precondition(answer(text, code) == .failed)
@@ -262,6 +263,41 @@ import CryptoKit
         precondition(restarted.id != waited.id)
         try await end(restarted)
         print("PASS slow and restarting services")
+
+        // A logout goes on only when the service says so, or when nothing is there.
+        try? fm.removeItem(at:run.appendingPathComponent("delay"))
+        func farewell(_ quit: String?) async throws -> (Service.Farewell, Bool) {
+            if let quit { try Data(quit.utf8).write(to:run.appendingPathComponent("quit")) }
+            let result = await Service.endSession(home)
+            return (result, Service.alive(home))
+        }
+        var before = started()
+        let idle = try await farewell(nil)
+        precondition(idle == (.go, false) && started() == before)
+        let running = try await Service.start(home)
+        for (quit, reason) in [(#"409 {"ok":false,"session":"saving","message":"still saving"}"#, "still saving"),
+                               (#"409 {"ok":false,"message":"an update runs"}"#, "an update runs"), (#"500 {"ok":false,"message":"x"}"#, nil),
+                               ("200 nonsense", nil), ("0", nil)] as [(String, String?)] {        // (0: closes without an answer)
+            let (result, alive) = try await farewell(quit)
+            guard case .hold(let why) = result, alive, reason == nil || why == reason else { fatalError("\(quit): \(result)") }
+        }
+        let gone = try await farewell(#"200 {"ok":true,"session":"ended","message":"x"}"#)
+        precondition(gone.0 == .go)
+        try await end(running)
+        // The service died and left a world behind: a new one is asked. One that cannot start holds the logout.
+        for (key, delay) in [("mangosd", nil), ("db", nil), ("mangosd", "broken")] as [(String, String?)] {
+            let record = run.appendingPathComponent(key + ".json")
+            try Data("{\"key\":\"\(key)\",\"pid\":\(stranger.processIdentifier)}".utf8).write(to:record)
+            if let delay { try Data(delay.utf8).write(to:run.appendingPathComponent("delay")) }
+            before = started()
+            let (result, _) = try await farewell(nil)
+            if delay == nil {
+                precondition(result == .go && started() == before + 1)
+                try await end(try await Service.start(home))
+            } else { guard case .hold = result else { fatalError("left the world alone") } }
+            try fm.removeItem(at:record)
+        }
+        print("PASS a logout goes on only when world and database have ended")
 
         try Data("broken".utf8).write(to:run.appendingPathComponent("delay"))
         let began = Date()

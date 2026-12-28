@@ -75,6 +75,7 @@ import WebKit
     var starting = false
     var quitting = false
     var asking = false
+    var held: NSAlert?          // why the last logout was called off, until it is closed
     var disconnected = false
     var lock: Int32 = -1
     var custom = false
@@ -241,18 +242,25 @@ import WebKit
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if quitting || browser == nil { return .terminateNow }
-        guard !asking else { return .terminateCancel }
-        asking = true
+        if quitting { return .terminateNow }
         // The Dock and a logout or restart send an event and wait for its answer. A cancel calls the logout off,
         // even when nothing runs. The menu does not wait: deferring there could block the task that decides.
         let event = NSAppleEventManager.shared().currentAppleEvent
         let waiting = event != nil, session = Service.endsSession(event)
+        // Without a page there is nothing to ask about, but a world of an earlier window may still run.
+        if browser == nil && !session { return .terminateNow }
+        guard !asking else { return .terminateCancel }
+        asking = true
         Task { [self] in
-            quitting = await session ? endSession() : confirmQuit()
+            var reason: String?
+            if session {
+                if case .hold(let why) = await Service.endSession(home) { reason = why }
+                quitting = reason == nil
+            } else { quitting = await confirmQuit() }
             asking = false
             if waiting { sender.reply(toApplicationShouldTerminate: quitting) }
             else if quitting { sender.terminate(nil) }
+            if let reason { hold(reason) }
         }
         return waiting ? .terminateLater : .terminateCancel
     }
@@ -264,14 +272,17 @@ import WebKit
         }
     }
 
-    /// macOS waits for the answer, so the world saves and the database closes before anything is killed. Nobody is
-    /// asked, only work like an update gets the usual question. The service itself also watches for the session's end,
-    /// so one that does not answer is no reason to hold up the logout.
-    func endSession() async -> Bool {
-        guard let service = await Service.connect(home), let state = try? await service.status() else { return true }
-        if state.working { return await confirmQuit() }
-        if case .refused = await service.quit(session: true) { return await confirmQuit() }
-        return true
+    /// The logout is called off already. This only says why, and stands in the way of nothing: an open sheet would
+    /// otherwise keep macOS from asking again.
+    func hold(_ reason: String) {
+        if let held { window.endSheet(held.window) }
+        let alert = NSAlert()
+        alert.messageText = tr("Emberkin has stopped the logout","Emberkin hat das Abmelden angehalten")
+        alert.informativeText = reason
+        alert.window.preventsApplicationTerminationWhenModal = false
+        held = alert
+        front()
+        alert.beginSheetModal(for: window) { [weak self] _ in if self?.held === alert { self?.held = nil } }
     }
 
     func confirmQuit() async -> Bool {
@@ -302,7 +313,7 @@ import WebKit
         let alert = NSAlert()
         switch await service.quit() {
         case .ended: return true
-        case .refused(let reason):
+        case .refused(let reason), .saving(let reason):
             alert.messageText = tr("Emberkin keeps running","Emberkin läuft weiter")
             alert.informativeText = reason
         case .failed:

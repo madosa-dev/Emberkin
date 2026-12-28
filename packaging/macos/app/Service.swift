@@ -108,7 +108,7 @@ struct Service: Equatable {
         return try JSONDecoder().decode(State.self, from: data)
     }
 
-    enum Quit: Equatable { case ended, refused(String), failed }
+    enum Quit: Equatable { case ended, refused(String), saving(String), failed }
 
     /// `session`: the user logs out, restarts or shuts down. The world stops even with somebody in it.
     func quit(session: Bool = false) async -> Quit {
@@ -117,11 +117,41 @@ struct Service: Equatable {
     }
 
     static func answer(_ data: Data, _ code: Int) -> Quit {
-        struct Result: Decodable { let ok: Bool; let message: String? }
+        struct Result: Decodable { let ok: Bool; let message, session: String? }
         guard let result = try? JSONDecoder().decode(Result.self, from: data) else { return .failed }
         if code == 200 && result.ok { return .ended }
         let reason = result.message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return code == 409 && !reason.isEmpty ? .refused(reason) : .failed
+        guard code == 409 && !reason.isEmpty else { return .failed }
+        return result.session == "saving" ? .saving(reason) : .refused(reason)
+    }
+
+    /// Whether a logout may go on. Only when the service says that world and database have ended, or when there is
+    /// nothing to end. A failed or missing answer is no permission: the logout is called off and can be tried again.
+    enum Farewell: Equatable { case go, hold(String) }
+    static func endSession(_ home: URL) async -> Farewell {
+        let unsure = tr("Emberkin could not make sure that the game world is saved. Check the launcher, then try again.",
+                        "Emberkin konnte nicht sicherstellen, dass die Spielwelt gespeichert ist. Bitte den Launcher prüfen und es dann noch einmal versuchen.")
+        guard alive(home) || serverMayRun(home) else { return .go }
+        // A service that has died leaves the world behind. A new one takes it over and can stop it in the right order.
+        guard let service = try? await start(home) else { return .hold(unsure) }
+        switch await service.quit(session: true) {
+        case .ended: return .go
+        case .refused(let reason), .saving(let reason): return .hold(reason)
+        case .failed:
+            try? await Task.sleep(nanoseconds: 1_500_000_000)       // (its answer got lost while it ended?)
+            return alive(home) || serverMayRun(home) ? .hold(unsure) : .go
+        }
+    }
+
+    /// World or database by the records of the service. A process id can belong to a stranger by now: then the service
+    /// that is asked finds that out.
+    static func serverMayRun(_ home: URL) -> Bool {
+        struct Record: Decodable { let pid: Int32 }
+        return ["mangosd", "db"].contains { key in
+            guard let data = try? Data(contentsOf: home.appendingPathComponent("run/\(key).json")),
+                  let record = try? JSONDecoder().decode(Record.self, from: data), record.pid > 1 else { return false }
+            return kill(record.pid, 0) == 0
+        }
     }
 
     /// A logout, restart or shutdown names itself in the quit event. The Dock's own "Quit" has no reason.
