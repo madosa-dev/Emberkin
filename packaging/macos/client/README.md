@@ -50,10 +50,11 @@ signature; whatever differs, it is built anew. What the copy says about itself d
 (`CFLAGS` for `build.sh`) says so in the file and is refused, and so is one that does not have the digest beside it
 (`emberkinpatch.dylib.sha256`): our signature on the copy would make any file look like ours. The copy is built in
 `_classic_era_/.emberkin-app`, which has a mark; a folder of that name without it, or something in the place of the copy that
-is not one of ours, is never deleted.
+is not one of ours, is never deleted. The proof is read inside that very folder; a link on the way to it proves nothing.
 
 **`start`** writes the portal into `Config.wtf` and the servers into `.build.info`, there in the row of our product and build only:
-the rows of other games stay as they are, byte for byte. The original stays as `.build.info.emberkin-original`, written once. It then answers as soon as the client is changed in memory and may connect, with its `pid`.
+the rows of other games stay as they are, byte for byte. The original stays as `.build.info.emberkin-original`, written once, whether it names its servers in `CDN Hosts`, in
+`CDN Servers` or in both. It then answers as soon as the client is changed in memory and may connect, with its `pid`.
 Its files are in `DATA/native-client/<one folder per game folder>`: `home` and `tmp` for the client, and one folder `start-...`
 for each start (the last five stay), where `client.log` says what the library did.
 

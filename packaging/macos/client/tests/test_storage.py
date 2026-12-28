@@ -582,6 +582,39 @@ class BuildInfo(Case):
         st.localize_build_info(self.game.folder, "127.0.0.1:9")
         self.assertEqual(common.read(self.path(".build.info.emberkin-original")), original)
 
+    def servers(self, hosts, servers):
+        """.build.info with other servers in our row"""
+        lines = common.read(self.path()).split(b"\n")
+        names = [c.split(b"!")[0] for c in lines[0].split(b"|")]
+        i = next(i for i, line in enumerate(lines) if line.endswith(b"|wow_classic_era"))
+        cells = lines[i].split(b"|")
+        cells[names.index(b"CDN Hosts")], cells[names.index(b"CDN Servers")] = hosts, servers
+        lines[i] = b"|".join(cells)
+        return b"\n".join(lines)
+
+    def test_servers_named_in_one_column_only(self):
+        ours, real = b"http://127.0.0.1:9/?maxhosts=4", b"http://cdn.invalid/?maxhosts=4 https://other.invalid/?fallback=1"
+        original, saved = self.path(".build.info.emberkin-original"), None
+        for hosts, servers, kept in ((b"", real, True), (b"cdn.invalid", b"", True), (b"127.0.0.1:9", real, True), (b"cdn.invalid", ours, True),
+                                     (b"", b"", True), (b"127.0.0.1:81", ours, False), (b"", ours, False), (b"127.0.0.1", b"", False)):
+            with self.subTest(hosts=hosts, servers=servers):
+                if os.path.exists(original):
+                    os.unlink(original)
+                data = self.servers(hosts, servers)
+                self.game.write(".build.info", data)
+                self.assertTrue(st.localize_build_info(self.game.folder, "127.0.0.1:9"))
+                self.assertEqual(st.game_row(self.game.folder)["CDN Servers"].encode(), ours)
+                self.assertEqual(os.path.exists(original), kept)
+                if kept:
+                    self.assertEqual(common.read(original), data)
+        for before, now, wins in ((real, b"", False), (b"", real, True), (real, real + b" more.invalid", False)):
+            with self.subTest(before=before, now=now):
+                saved, data = self.servers(b"", before), self.servers(b"", now)
+                self.game.write(".build.info.emberkin-original", saved)
+                self.game.write(".build.info", data)
+                st.localize_build_info(self.game.folder, "127.0.0.1:9")
+                self.assertEqual(common.read(original), data if wins else saved)
+
     def test_our_row_twice(self):
         data = common.read(self.path())
         self.game.write(".build.info", data + data.splitlines(True)[-1])

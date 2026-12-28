@@ -280,6 +280,57 @@ class Prepare(Case):
         self.assertTrue(app.prepare(self.game.folder, self.library)["changed"])
         self.assertFalse(os.path.lexists(work))
 
+    def test_no_proof_through_a_link(self):
+        """Somebody's folder in our place, with links to what would prove it ours: a genuine copy, a genuine mark."""
+        genuine = os.path.join(self.tmp, "genuine.app")
+        app.prepare(self.game.folder, self.library)
+        os.rename(self.copy, genuine)
+        with open(os.path.join(self.tmp, "mark"), "wb") as f:
+            f.write(b"Emberkin\n")
+        work = os.path.join(os.path.dirname(self.copy), app.WORK)
+        for folder, name, target in ((self.copy, "Contents", os.path.join(genuine, "Contents")),
+                                     (self.copy, "Contents/Info.plist", os.path.join(genuine, "Contents", "Info.plist")),
+                                     (work, app.MARK, os.path.join(self.tmp, "mark"))):
+            with self.subTest(name=name):
+                os.makedirs(os.path.dirname(os.path.join(folder, name)))
+                os.symlink(target, os.path.join(folder, name))
+                with open(os.path.join(folder, "personal.txt"), "wb") as f:
+                    f.write(b"somebody's")
+                self.assertEqual(self.refused(common.FILES, app.prepare, self.game.folder, self.library).details, {"in_the_way": folder})
+                self.assertEqual(common.read(os.path.join(folder, "personal.txt")), b"somebody's")
+                self.assertTrue(os.path.islink(os.path.join(folder, name)))
+                shutil.rmtree(folder)
+        self.assertIn("Contents/Info.plist", self.files(genuine))
+
+    def test_a_folder_that_appears_while_the_copy_is_built(self):
+        real = app._build
+
+        def build(*args):
+            real(*args)
+            os.mkdir(self.copy)
+            with open(os.path.join(self.copy, "personal.txt"), "wb") as f:
+                f.write(b"somebody's")
+        with mock.patch.object(app, "_build", build):
+            self.assertEqual(self.refused(common.FILES, app.prepare, self.game.folder, self.library).details, {"in_the_way": self.copy})
+        self.assertEqual(self.files(self.copy), {"personal.txt": b"somebody's"})
+        self.assertFalse(os.path.lexists(os.path.join(os.path.dirname(self.copy), app.WORK)))
+
+    def test_read_inside(self):
+        os.makedirs(os.path.join(self.tmp, "a", "b"))
+        for name in ("a/b/file", "file"):
+            with open(os.path.join(self.tmp, name), "wb") as f:
+                f.write(b"x")
+        os.symlink("a", os.path.join(self.tmp, "link"))
+        os.symlink("b", os.path.join(self.tmp, "a", "link"))
+        os.symlink("file", os.path.join(self.tmp, "a", "b", "link"))
+        os.mkfifo(os.path.join(self.tmp, "a", "b", "pipe"))
+        a = os.path.join(self.tmp, "a")
+        self.assertEqual(common.read_inside(a, "b", "file"), b"x")
+        for folder, *names in ((os.path.join(self.tmp, "link"), "b", "file"), (a, "link", "file"), (a, "b", "link"), (a, "b", "pipe"), (a, "b"),
+                               (a, "b", "none"), (a, "none", "file")):
+            with self.subTest(folder=folder, names=names), self.assertRaises(OSError):
+                common.read_inside(folder, *names)
+
     def test_interrupted(self):
         backup = os.path.join(os.path.dirname(self.copy), ".emberkin-app-backup")
         os.mkdir(backup)

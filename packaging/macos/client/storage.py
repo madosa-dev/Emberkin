@@ -186,7 +186,7 @@ def localize_build_info(game, server):
     """The client asks the download servers named in .build.info at every start: this makes them `server`, in the row of
     our product and build only. Every other byte stays: a folder can hold other games of Blizzard's, and theirs need the
     real ones. The file with the row as Battle.net wrote it stays beside it as .build.info.emberkin-original; it is
-    written once and not again as long as that row is in it. False when nothing had to change."""
+    written once and not again as long as that row, with its servers, is in it. False when nothing had to change."""
     path = os.path.join(game, ".build.info")
     data = read(path)
     lines = data.split(b"\n")
@@ -204,10 +204,16 @@ def localize_build_info(game, server):
                 found.append((i, cells, end))
         return found[0] if len(found) == 1 else None
 
-    def genuine(lines):
-        """Our row still names Battle.net's servers."""
+    def worth(lines):
+        """Of our row, for the player: 2 it names Battle.net's servers (in one column or both), 1 none at all, 0 it is only
+        ours or missing."""
         row = our_row(lines) if lines[0] == names_line else None
-        return bool(row) and any(not re.fullmatch(rb"127\.0\.0\.1(:\d+)?|", h) for h in row[1][names.index(b"CDN Hosts")].split(b" "))
+        if not row:
+            return 0
+        servers = [s for column in (b"CDN Hosts", b"CDN Servers") for s in row[1][names.index(column)].split()]
+        if any(not re.fullmatch(rb"(http://)?127\.0\.0\.1(:\d+)?(/.*)?", s) for s in servers):
+            return 2
+        return 0 if servers else 1
 
     names_line, row = lines[0], our_row(lines)
     if not row:
@@ -220,7 +226,7 @@ def localize_build_info(game, server):
     if new == data:
         return False
     original = path + ".emberkin-original"
-    if genuine(lines) and not (os.path.exists(original) and genuine(read(original).split(b"\n"))):
+    if worth(lines) > (worth(read(original).split(b"\n")) if os.path.exists(original) else 0):
         write_atomic(original, data, path + ".emberkin-new", os.stat(path).st_mode & 0o777)
     write_atomic(path, new, path + ".emberkin-new")
     return True

@@ -17,8 +17,8 @@ import stat
 import struct
 import subprocess
 
-from common import (BUILD, FILES, FLAVOR, IN_USE, SIGNING, UNEXPECTED, WRONG_APP, ClientError, locked, programs_in, read, sha256,
-                    write_atomic)
+from common import (BUILD, FILES, FLAVOR, IN_USE, SIGNING, UNEXPECTED, WRONG_APP, ClientError, locked, programs_in, read, read_inside,
+                    sha256, write_atomic)
 
 ORIGINAL = "World of Warcraft Classic.app"
 PROGRAM = "World of Warcraft Classic"           # in Contents/MacOS, the name stays
@@ -231,8 +231,7 @@ def recipe(app, library):
 
 def copy_info(copy):
     try:
-        with open(os.path.join(copy, "Contents", "Info.plist"), "rb") as f:
-            return plistlib.load(f)
+        return plistlib.loads(read_inside(copy, "Contents", "Info.plist"))
     except (OSError, ValueError, plistlib.InvalidFileException):
         return {}
 
@@ -261,6 +260,12 @@ def _empty(work):
             _remove(os.path.join(work, name))
 
 
+def _marked(work):
+    with contextlib.suppress(OSError):
+        return read_inside(work, MARK) == b"Emberkin\n"
+    return False
+
+
 def _work_folder(folder):
     """Our folder to build in, empty. One that is there is emptied only when it has our mark (or nothing in it: we were
     interrupted before the mark, or after it)."""
@@ -269,8 +274,7 @@ def _work_folder(folder):
     with contextlib.suppress(FileExistsError):
         os.mkdir(work, 0o700)
     st = os.lstat(work)
-    ours = stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and (
-        not set(os.listdir(work)) - {MARK + ".new"} or not os.path.islink(mark) and os.path.isfile(mark) and read(mark) == b"Emberkin\n")
+    ours = stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and (not set(os.listdir(work)) - {MARK + ".new"} or _marked(work))
     if not ours:
         raise ClientError(FILES, f"Something that is not Emberkin's lies in the place of its work folder: {WORK}.", in_the_way=work)
     if not os.path.exists(mark):
@@ -279,10 +283,13 @@ def _work_folder(folder):
     return work
 
 
-def _is_ours(copy):
-    """Whether what lies in the place of the copy is one of our copies, whole or damaged: only that is ever replaced."""
-    st = os.lstat(copy)
-    return stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and copy_info(copy).get("CFBundleIdentifier") == IDENTIFIER
+def _refuse_foreign(copy):
+    """What lies in the place of the copy is only ever replaced when it is a link or one of our copies, whole or damaged."""
+    if not os.path.lexists(copy) or os.path.islink(copy):
+        return
+    st, info = os.lstat(copy), copy_info(copy)
+    if not (stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and isinstance(info, dict) and info.get("CFBundleIdentifier") == IDENTIFIER):
+        raise ClientError(FILES, f"Something that is not Emberkin's lies in the place of its copy: {COPY}.", in_the_way=copy)
 
 
 def _build(app, new, library, made_of):
@@ -324,12 +331,12 @@ def prepare_locked(game, library, app=None):
         return {"changed": False, "app": copy}
     if programs_in(copy):
         raise ClientError(IN_USE, "The game is running. Close it first.")
-    if os.path.lexists(copy) and not os.path.islink(copy) and not _is_ours(copy):
-        raise ClientError(FILES, f"Something that is not Emberkin's lies in the place of its copy: {COPY}.", in_the_way=copy)
+    _refuse_foreign(copy)
     work = _work_folder(os.path.dirname(copy))
     new = os.path.join(work, COPY)
     try:
         _build(original, new, ours, recipe(original, ours))
+        _refuse_foreign(copy)           # (building took a while)
         if os.path.islink(copy):
             os.unlink(copy)
         if os.path.lexists(copy):

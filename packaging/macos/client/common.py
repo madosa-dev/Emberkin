@@ -1,6 +1,7 @@
 """What the parts of Emberkin's native Mac client share: the error with its exit code, safe writing, who uses a folder."""
 
 import contextlib
+import errno
 import fcntl
 import hashlib
 import os
@@ -31,6 +32,25 @@ def sha256(data):
 def read(path):
     with open(path, "rb") as f:
         return f.read()
+
+
+def read_inside(folder, *names):
+    """A file inside a folder, by its names on the way: proof that the folder is ours, before anything in it is deleted. So
+    all of it must be the user's own and lie in this very folder. OSError with a link at the folder, on the way or at the file."""
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for i, name in enumerate(names, 1):
+            kind = os.O_DIRECTORY if i < len(names) else os.O_NONBLOCK      # (a pipe must not hold us up)
+            inner = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | kind, dir_fd=fd)
+            os.close(fd)
+            fd = inner
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():
+            raise OSError(errno.EPERM, "not a file of the user's own", os.path.join(folder, *names))
+        with open(fd, "rb", closefd=False) as f:
+            return f.read()
+    finally:
+        os.close(fd)
 
 
 def sync_folder(path):
