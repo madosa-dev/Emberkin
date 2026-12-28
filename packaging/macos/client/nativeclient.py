@@ -123,8 +123,14 @@ def _alive(pid):
 
 def start(args):
     need_mac()
+    storage.game_row(args.game)
+    # Keep other commands out until the client is visible to the running-program check.
+    with locked(args.game):
+        return _start_locked(args)
+
+
+def _start_locked(args):
     game, copy = args.game, app.paths(args.game, args.app)
-    storage.game_row(game)
     if not app.ready(copy[1], app.recipe(copy[0], args.library) if os.path.exists(copy[0]) else None):
         raise ClientError(NOT_READY, "The copy of the client is missing or old (command: prepare).")
     if programs_in(copy[1]):
@@ -140,10 +146,9 @@ def start(args):
     for path in (home, temporary):
         os.makedirs(path, exist_ok=True)
     os.chmod(folder, 0o700)
-    with locked(game):
-        refuse_if_used(game)
-        storage.localize_build_info(game, args.servers)
-        set_portal(game, args.portal)
+    refuse_if_used(game)
+    storage.localize_build_info(game, args.servers)
+    set_portal(game, args.portal)
 
     status, log = os.path.join(folder, "status.json"), os.path.join(folder, "client.log")
     with contextlib.suppress(FileNotFoundError):

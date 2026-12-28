@@ -220,6 +220,18 @@ class Start(Case):
                 if name != "seen":
                     self.assertNotIn(WORD.encode(), common.read(os.path.join(folder, name)))
 
+    def test_start_keeps_the_lock_until_the_client_answers(self):
+        def status(path):
+            with self.assertRaises(common.ClientError) as e:
+                with common.locked(self.game.folder):
+                    self.fail("the game folder was unlocked during launch")
+            self.assertEqual(e.exception.code, common.IN_USE)
+            return real_status(path)
+
+        real_status = nativeclient._status
+        with mock.patch.object(nativeclient, "_status", status):
+            self.assertEqual(self.start()[0], 0)
+
     def test_without_login(self):
         _, _, seen = self.start()
         self.assertEqual((seen["arguments"], seen["orders"]["options"], seen["orders"]["servers"]), ([], {}, nativeclient.NOBODY))
