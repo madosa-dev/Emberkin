@@ -101,8 +101,28 @@ struct Bootstrap {
         fm.isReadableFile(atPath: base.appendingPathComponent("run/installed.json").path)
     }
 
+    typealias Fetch = (String, Int) async throws -> URL
+
     func run() async throws {
         guard home.appendingPathComponent("mysql/run/mysqld.sock").path.utf8.count <= 103 else { throw Failure.folder }
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        try await install { name, limit in
+            do {
+                let (tmp, response) = try await session.download(from: source.appendingPathComponent(name))
+                defer { try? fm.removeItem(at: tmp) }
+                guard (response as? HTTPURLResponse)?.statusCode == 200,
+                      response.url?.scheme == source.scheme else { throw Failure.network }
+                let url = stage.appendingPathComponent(name)
+                try fm.moveItem(at: tmp, to: url)
+                return url
+            } catch { throw Failure.network }
+        }
+    }
+
+    func install(_ fetch: Fetch) async throws {
+        guard ProcessInfo.processInfo.isOperatingSystemAtLeast(.init(majorVersion:26, minorVersion:0, patchVersion:0))
+        else { throw Failure.system }
         if ready(home) { return }
         let parent = home.deletingLastPathComponent()
         guard (try? parent.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal) == true else { throw Failure.folder }
@@ -115,6 +135,9 @@ struct Bootstrap {
             guard info[.type] as? FileAttributeType == .typeDirectory,
                   info[.ownerAccountID] as? UInt32 == getuid(),
                   info[.posixPermissions] as? Int == 0o700 else { throw Failure.folder }
+            let previous = try fm.contentsOfDirectory(atPath: stage.path)
+            let owned = ["install","manifest.json","manifest.json.sig","runtime-macos-arm64.tar.gz","launcher.tar.gz"]
+            guard previous.allSatisfy(owned.contains) else { throw Failure.folder }
             try fm.removeItem(at: stage)
         }
         guard mkdir(stage.path, 0o700) == 0 else { throw Failure.folder }
@@ -122,22 +145,14 @@ struct Bootstrap {
         guard let free = try stage.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
               free >= 3_000_000_000 else { throw Failure.space }
         progress(tr("Checking the release…", "Release wird geprüft …"), 0.1)
-        let session = URLSession(configuration: .ephemeral)
-        defer { session.invalidateAndCancel() }
-        func fetch(_ name: String, limit: Int) async throws -> URL {
-            do {
-                let (tmp, response) = try await session.download(from: source.appendingPathComponent(name))
-                defer { try? fm.removeItem(at: tmp) }
-                guard (response as? HTTPURLResponse)?.statusCode == 200,
-                      response.url?.scheme == source.scheme,
-                      try tmp.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max <= limit else { throw Failure.network }
-                let url = stage.appendingPathComponent(name)
-                try fm.moveItem(at: tmp, to: url)
-                return url
-            } catch { throw Failure.network }
+        func checked(_ name: String, limit: Int) async throws -> URL {
+            let url = try await fetch(name, limit)
+            guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                  size <= limit else { throw Failure.hash }
+            return url
         }
-        let raw = try Data(contentsOf: await fetch("manifest.json", limit: 4194304))
-        let signature = try Data(contentsOf: await fetch("manifest.json.sig", limit: 512))
+        let raw = try Data(contentsOf: await checked("manifest.json", limit: 4194304))
+        let signature = try Data(contentsOf: await checked("manifest.json.sig", limit: 512))
         let release = try Manifest.check(raw, signature, key: key)
         let base = stage.appendingPathComponent("install")
         let run = base.appendingPathComponent("run")
@@ -146,7 +161,7 @@ struct Bootstrap {
         for (name, folder, fraction) in [("runtime-macos","runtime",0.25), ("launcher","app",0.65)] {
             let part = release.components[name]!
             progress(folder == "runtime" ? tr("Downloading the runtime…", "Laufzeit wird geladen …") : tr("Downloading the launcher…", "Launcher wird geladen …"), fraction)
-            let url = try await fetch(part.file, limit: part.size)
+            let url = try await checked(part.file, limit: part.size)
             try part.verify(url)
             progress(tr("Unpacking verified files…", "Geprüfte Dateien werden entpackt …"), fraction + 0.15)
             try Archive.extract(url, to: base.appendingPathComponent(folder))
