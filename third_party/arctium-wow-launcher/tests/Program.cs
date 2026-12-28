@@ -72,14 +72,23 @@ try
     }
     catch (OverflowException) { }
 
-    // Mock image only. A missing pattern or a short write must leave all three sites intact.
+    // A mock client with a shared table and a backwards call to the ID hook.
+    const int whole = 256;
     foreach (var alternate in new[] { false, true })
     {
-        var image = new byte[256];
+        var image = new byte[512];
         var sites = new[] { alternate ? Patterns.LoadByFileIdAlternate : Patterns.LoadByFileId,
-            alternate ? Patterns.LoadByFilePathAlternate : Patterns.LoadByFilePath, Patterns.CustomFileIdHook };
+            alternate ? Patterns.LoadByFilePathAlternate : Patterns.LoadByFilePath, Patterns.CustomFileIdHook,
+            Patterns.ReadWholeByFileId };
         for (var i = 0; i < sites.Length; i++)
             sites[i].Select(value => (byte)value).ToArray().CopyTo(image, 64 * (i + 1));
+
+        void Relative(int at, int target) => BitConverter.GetBytes(target - at - 4).CopyTo(image, at);
+        image[64 + (alternate ? 9 : 12)] = image[128 + 9] = 0x0D;
+        Relative(64 + (alternate ? 10 : 13), 400);
+        Relative(128 + 10, 400);
+        Relative(whole + 9, 400);
+        Relative(whole + 17, 192);
 
         foreach (var missing in new[] { 64, 128, 192 })
         {
@@ -93,16 +102,50 @@ try
         Check(ModLoader.Prepare(image, address, 0, entries, alternate) == null && NativeWindows.Allocations == 0,
             "Short write must release both blocks");
         NativeWindows.ShortWrite = false;
-        var apply = ModLoader.Prepare(image, address, 0, entries, alternate);
-        var changed = image.ToArray();
-        changed[192]++;
-        var before = changed.ToArray();
-        apply(changed);
-        Check(changed.SequenceEqual(before) && NativeWindows.Allocations == 0, "Changed hook must skip the whole group");
+        foreach (var at in alternate ? new[] { 192 } : new[] { 192, whole + 4, whole + 5, whole + 17 })
+        {
+            var apply = ModLoader.Prepare(image, address, 0, entries, alternate);
+            var changed = image.ToArray();
+            changed[at]++;
+            var before = changed.ToArray();
+            apply(changed);
+            Check(changed.SequenceEqual(before) && NativeWindows.Allocations == 0, "Changed code must skip the whole group");
+        }
 
-        ModLoader.Prepare(image, address, 0, entries, alternate)(image);
-        Check(BitConverter.ToInt32(image, alternate ? 67 : 70) == 0 && BitConverter.ToInt32(image, 131) == 0 &&
-            image[193] == 0xb8 && NativeWindows.Allocations == 2, "All three sites must change together");
+        void Verify(byte[] client, bool expectWhole)
+        {
+            var expected = client[whole..];
+            if (expectWhole)
+                expected[5] = 0;
+            ModLoader.Prepare(client, address, 0, entries, alternate)(client);
+            Check(BitConverter.ToInt32(client, alternate ? 67 : 70) == 0 && BitConverter.ToInt32(client, 131) == 0 &&
+                client[193] == 0xb8 && NativeWindows.Allocations == 2, "All three required sites must change together");
+            Check(client.AsSpan(whole).SequenceEqual(expected), "Only the short jump displacement may change");
+            NativeWindows.Allocations = 0;
+        }
+
+        Verify(image.ToArray(), !alternate);
+        foreach (var at in new[] { whole, whole + 9, whole + 17, 64 + 13, 128 + 10 })
+        {
+            var other = image.ToArray();
+            other[at]++;
+            Verify(other, false); // Missing, unrelated table or unrelated lookup.
+        }
+        var duplicate = image.ToArray();
+        image.AsSpan(whole, Patterns.ReadWholeByFileId.Length).CopyTo(duplicate.AsSpan(320));
+        Verify(duplicate, false);
+    }
+
+    if (Environment.GetEnvironmentVariable("CLIENT_DUMP") is { Length: > 0 } dump)
+    {
+        var client = File.ReadAllBytes(dump);
+        var pattern = Patterns.ReadWholeByFileId;
+        Check(client.FindPattern(pattern) == 0x5ADF13 && client.FindPattern(pattern, 0x5ADF14L, 0L) == 0,
+            "One whole-file loader in build 42597");
+        ModLoader.Prepare(client, address, 0, entries, false)(client);
+        Check(client[0x5ADF17] == 0x74 && client[0x5ADF18] == 0 && client[0x5ADF19] == 0x48 &&
+            BitConverter.ToInt32(client, 0x5AE960) == 0 && BitConverter.ToInt32(client, 0x5AEB33) == 0 &&
+            client[0x5BD811] == 0xB8, "Four sites in the real client image");
         NativeWindows.Allocations = 0;
     }
     Console.WriteLine("Custom file tests passed.");

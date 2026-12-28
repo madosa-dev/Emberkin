@@ -36,7 +36,7 @@ state as uploaded to https://github.com/Worlgun/WoW-Launcher (commit d3bf9caed8c
    Put UTF-8 lists in `<dir>/mappings/*.txt`, one `fileId;relative/path` per line. For example, `123;hd/123.blp`
    selects `<dir>/files/hd/123.blp`. The first valid entry for each ID wins in filename order. Invalid rows,
    missing files and links are skipped. If the pack is empty or the client lacks any required pattern, the
-   game starts without overrides. The three changes are applied together after checking the lookup table
+   game starts without overrides. The required changes are applied together after checking the lookup table
    and code writes. Run `dotnet run --project tests` here to test with temporary files and a simulated client.
 8. `src/NameplateDistance.cs`, `src/Patterns/Windows.cs`, `src/Launcher.cs` (2026-12-27): the setting `nameplateMaxDistance`
    may go up to 100 yards. The client allows 41 for expansions but only 20 for classic, in three places. They are
@@ -48,6 +48,13 @@ state as uploaded to https://github.com/Worlgun/WoW-Launcher (commit d3bf9caed8c
    faster than the launcher is started again, five starts at most. Rosetta is told by the processor's name
    (`VirtualApple`); on Windows and under Proton the launcher asks without a pause as before. On all systems it now stops
    waiting when the client has ended.
+10. `src/ModLoader.cs`, `src/Patterns/Windows.cs` (2026-12-28). After a graphics change, `RestartGx` reloads textures
+    by reading whole files. In 1.14.2.42597 the short jump at RVA `0x5ADF17` skips the loose file lookup when bit 0
+    is clear. A zero displacement lets the client check the same table as on first load. If neither ID nor name
+    matches, it still reads from CASC. The launcher includes this fourth change only for a unique match using
+    the same table and ID lookup. Otherwise it logs a warning and keeps the original three changes for compatibility.
+    The alternate client patterns keep their original behaviour. If any selected site changes before the final
+    write, the launcher skips the entire group. Set `CLIENT_DUMP` to a local unpacked 42597 image to test the RVAs.
 
 The release workflow builds it (Native AOT, win-x64, configuration `ReleaseSilentMode`, job `arctium`) into `arctium-win-x64.tar.gz`: the program
 and this license. The Emberkin launcher puts it into the client folder on request (page "Einrichtung"), only
