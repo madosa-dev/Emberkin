@@ -421,9 +421,9 @@ static void test_changes(void) {
     CHECK(ends(data_protect_fails, EXIT_DATA, "two: could not be written"));
 }
 
-/* ---- own files: the list, the files, the three places in the made-up client */
+/* ---- own files: the list, the files, the four places in the made-up client */
 static Own g_twoFiles[] = { { 5, "/own/five.blp" }, { 187127, "/own/grass.blp" } };
-enum { LOOKUP = 1000, BY_ID = 1100, BY_NAME = 1200 };
+enum { LOOKUP = 1000, BY_ID = 1100, BY_NAME = 1200, WHOLE = 1400 };
 static uint32_t to(size_t from, size_t at) { return 0x94000000u | ((uint32_t)(at - from) & 0x03FFFFFF); }
 static void table_at(size_t i, size_t slot) {                       /* adrp x0 ; ldr x0,[x0,#o] */
     uint64_t a = (uint64_t)(uintptr_t)(g_data + 1024 + 8 * slot);
@@ -443,21 +443,25 @@ static void by_name_at(size_t i, size_t slot) {
     g_code[i] = 0x36000000u | 20u << 5 | 21; g_code[i + 1] = 0xB90017FF; table_at(i + 2, slot); g_code[i + 4] = 0xB4000000u | 16u << 5;
     g_code[i + 5] = 0x910053E2; g_code[i + 6] = 0xAA1303E1; g_code[i + 7] = to(i + 7, 50); g_code[i + 8] = 0xB4000000u | 12u << 5; g_code[i + 9] = 0xAA0003F5;
 }
+static void whole_at(size_t i, size_t lookup, size_t slot) {
+    g_code[i] = 0x36000000u | 26u << 5 | 20; table_at(i + 1, slot); g_code[i + 3] = to(i + 3, lookup);
+    g_code[i + 4] = 0xF100001F; g_code[i + 5] = 0x9A8003E0; g_code[i + 6] = 0xF100035F; g_code[i + 7] = 0xFA401800; g_code[i + 8] = 0x54000001u | 5u << 5;
+}
 static uint32_t g_before[WORDS];
 static void own_client(void) {
     writable(1);
-    lookup_at(LOOKUP); by_id_at(BY_ID, LOOKUP, 0); by_name_at(BY_NAME, 0);
+    lookup_at(LOOKUP); by_id_at(BY_ID, LOOKUP, 0); by_name_at(BY_NAME, 0); whole_at(WHOLE, LOOKUP, 0);
     writable(0);
     memcpy(g_before, g_code, sizeof g_before);
     snprintf(g_ownFolder, sizeof g_ownFolder, "/own");
     g_own = g_twoFiles; g_nOwn = 2;
 }
-/* the start went on, the client's three places are as they were */
+/* the start went on, the client's four places are as they were */
 static void none_changed(const char *why) {
     change();
     for (int i = 0; i < NSITE; i++) if (!g_site[i].done) _exit(1);
     if (!strstr(g_ownWhy, why)) { fprintf(stderr, "said: %s\n", g_ownWhy); _exit(2); }
-    if (atomic_load(&g_ownOn) || memcmp(g_code + LOOKUP, g_before + LOOKUP, 400 * 4) || !runs(g_code, g_textSize, 1) || g_nStopped) _exit(3);
+    if (atomic_load(&g_ownOn) || memcmp(g_code + LOOKUP, g_before + LOOKUP, 600 * 4) || !runs(g_code, g_textSize, 1) || g_nStopped) _exit(3);
 }
 static const char *ask(int64_t id) {                                 /* as the client does; the upper half of the register is not the ID's */
     static uint64_t table[64];
@@ -468,8 +472,8 @@ static void own_change(void) {
     atomic_store(&g_ownAsked, 0);
     if (ask(5) != (char *)5) _exit(1);
     change_all();
-    if (!atomic_load(&g_ownOn) || *g_ownWhy || g_code[BY_ID] != 0xD503201F || g_code[BY_NAME] != 0xD503201F) _exit(2);
-    for (size_t i = LOOKUP; i < WORDS; i++) if (g_code[i] != g_before[i] && i != BY_ID && i != BY_NAME && (i < LOOKUP || i >= LOOKUP + 4)) _exit(3);
+    if (!atomic_load(&g_ownOn) || *g_ownWhy || g_code[BY_ID] != 0xD503201F || g_code[BY_NAME] != 0xD503201F || g_code[WHOLE] != 0xD503201F) _exit(2);
+    for (size_t i = LOOKUP; i < WORDS; i++) if (g_code[i] != g_before[i] && i != BY_ID && i != BY_NAME && i != WHOLE && (i < LOOKUP || i >= LOOKUP + 4)) _exit(3);
     if (strcmp(ask(5), "/own/five.blp") || strcmp(ask(187127), "/own/grass.blp") || strcmp(ask(5 | 7LL << 32), "/own/five.blp")) _exit(4);
     if (ask(6) != (char *)6 || ask(0) || ask(0xFFFFFFFB) != (char *)0xFFFFFFFB || ask(200000) != (char *)200000) _exit(5);      /* the client's own */
     if (atomic_load(&g_ownAsked) != 3) _exit(6);
@@ -479,18 +483,25 @@ static void own_change(void) {
 static void own_without_lookup(void) { own_client(); writable(1); g_code[LOOKUP + 11]++; writable(0); g_before[LOOKUP + 11]++; none_changed("lookup of own files: found 0 times"); }
 static void own_without_id(void) { own_client(); writable(1); g_code[BY_ID] ^= 1; writable(0); g_before[BY_ID] ^= 1; none_changed("own files by ID: found 0 times"); }
 static void own_without_name(void) { own_client(); writable(1); g_code[BY_NAME + 1]++; writable(0); g_before[BY_NAME + 1]++; none_changed("own files by name: found 0 times"); }
+static void own_without_whole(void) { own_client(); writable(1); g_code[WHOLE + 7]++; writable(0); g_before[WHOLE + 7]++; none_changed("whole own files by ID: found 0 times"); }
 static void own_changed_again(void (*add)(void), const char *why) { own_client(); writable(1); add(); writable(0); memcpy(g_before, g_code, sizeof g_before); none_changed(why); }
 static void second_lookup(void) { lookup_at(1300); }
 static void second_id(void) { by_id_at(1300, LOOKUP, 0); }
 static void second_name(void) { by_name_at(1300, 0); }
+static void second_whole(void) { whole_at(1300, LOOKUP, 0); }
+static void whole_other_lookup(void) { whole_at(WHOLE, 50, 0); }
+static void whole_other_table(void) { whole_at(WHOLE, LOOKUP, 1); }
 static void other_lookup(void) { by_id_at(BY_ID, 50, 0); }
 static void other_table(void) { by_name_at(BY_NAME, 1); }
 static void own_lookup_twice(void) { own_changed_again(second_lookup, "lookup of own files: found 2 times"); }
 static void own_id_twice(void) { own_changed_again(second_id, "own files by ID: found 2 times"); }
 static void own_name_twice(void) { own_changed_again(second_name, "own files by name: found 2 times"); }
+static void own_whole_twice(void) { own_changed_again(second_whole, "whole own files by ID: found 2 times"); }
+static void own_whole_other_lookup(void) { own_changed_again(whole_other_lookup, "do not belong together"); }
+static void own_whole_other_table(void) { own_changed_again(whole_other_table, "do not belong together"); }
 static void own_other_lookup(void) { own_changed_again(other_lookup, "do not belong together"); }
 static void own_other_table(void) { own_changed_again(other_table, "do not belong together"); }
-/* Two calls for each place, three places before ours: every one of our six fails once, and what was changed goes back. */
+/* Two calls for each place, three places before ours: every one of our eight fails once, and what was changed goes back. */
 static int g_nth;
 static void own_write_fails(void) { own_client(); g_protectFailsOnce = 6 + g_nth; none_changed("could not be written"); }
 static void own_no_way_back(void) { own_client(); g_protectFails = 6 + 2; change(); }
@@ -604,7 +615,7 @@ static int usable(const char *a, const char *b) {
 
 /* Inside the sandbox: they can be read, and that is all; the rest is as without them. */
 static void own_sandboxed(void) {
-    char elsewhere[1024];
+    char elsewhere[1024], path[1024];
     snprintf(elsewhere, sizeof elsewhere, "%s/../elsewhere", g_ownRoot);
     own_folder();
     close_sandbox();
@@ -617,6 +628,9 @@ static void own_sandboxed(void) {
     if (open("a", O_WRONLY) != -1 || errno != EPERM || open("new", O_WRONLY | O_CREAT, 0600) != -1 || errno != EPERM || truncate("sub/b", 0) != -1 || errno != EPERM) _exit(4);
     if (unlink("a") != -1 || rename("a", "c") != -1 || rename("a", elsewhere) != -1 || mkdir("folder", 0700) != -1 || chmod("a", 0777) != -1 || symlink("a", "l") != -1) _exit(5);
     if (mmap(NULL, 16384, PROT_READ | PROT_EXEC, MAP_PRIVATE, fd, 0) != MAP_FAILED) _exit(6);
+    snprintf(path, sizeof path, "%s/a", g_ownRoot);       /* (1: a path) */
+    if (sandbox_check(getpid(), "file-read-data", 1, path) || !sandbox_check(getpid(), "file-map-executable", 1, path)
+        || !sandbox_check(getpid(), "process-exec*", 1, path)) _exit(9);
     int other = open(elsewhere, O_WRONLY | O_CREAT, 0600);
     if (other < 0 || write(other, "x", 1) != 1 || unlink(elsewhere)) _exit(7);
     struct sockaddr_in in = { .sin_family = AF_INET, .sin_port = htons(g_stranger) };
@@ -655,6 +669,10 @@ static void test_own_files(const char *root) {
     CHECK(ends(own_without_lookup, 0, NULL));
     CHECK(ends(own_without_id, 0, NULL));
     CHECK(ends(own_without_name, 0, NULL));
+    CHECK(ends(own_without_whole, 0, NULL));
+    CHECK(ends(own_whole_twice, 0, NULL));
+    CHECK(ends(own_whole_other_lookup, 0, NULL));
+    CHECK(ends(own_whole_other_table, 0, NULL));
     CHECK(ends(own_lookup_twice, 0, NULL));
     CHECK(ends(own_id_twice, 0, NULL));
     CHECK(ends(own_name_twice, 0, NULL));

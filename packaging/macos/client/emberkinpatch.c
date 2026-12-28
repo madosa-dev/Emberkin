@@ -30,7 +30,7 @@
  *      changed ends the client.
  *   4. For the whole run: Battle.net's settings, files and folders do not exist for the client. The only answers come
  *      from "options", WEB_TOKEN once. Connections go to "ports" on 127.0.0.1 only. No system proxy, no microphone.
- *   5. With "files", three more places are changed in the code that has come to rest, all of them or none (OWN FILES
+ *   5. With "files", four more places are changed in the code that has come to rest, all of them or none (OWN FILES
  *      below). If anything about that is not as expected, the client starts without own files, and status.json says why.
  *
  * The client's own settings are kept by its bundle identifier; app.py gives the copy one of its own.
@@ -125,7 +125,7 @@ static const Own *g_own;                       /* sorted by ID; cannot be writte
 static size_t g_nOwn;
 static char g_ownFolder[1024];                 /* empty: none wanted, or not usable */
 static char g_ownWhy[160];                     /* why there are none although some were wanted */
-__attribute__((used)) static atomic_int g_ownOn;         /* all three places are changed: the table counts */
+__attribute__((used)) static atomic_int g_ownOn;         /* all four places are changed: the table counts */
 static atomic_uint g_ownAsked;
 
 static double now(void) {
@@ -768,9 +768,11 @@ static void find_certcheck(size_t n) {
  * As the Arctium Launcher does on Windows (ModLoader.cs; LoadByFileId, LoadByFilePath, CustomFileIdHook):
  *   - both ask for it always: the branch past it becomes a nop
  *   - the function that looks an ID up in the client's table looks into ours first
+ * One more, which has no counterpart there: the function that reads a whole file by its ID asks the same way. The client
+ * reads its textures anew with it after a change of the graphics settings; ours would then get the content of its own.
  * A file that cannot be opened then still comes from the client's data. */
-enum { OWN_LOOKUP, OWN_BY_ID, OWN_BY_NAME, NOWN };
-static Site g_ownSite[NOWN] = { { .name = "lookup of own files" }, { .name = "own files by ID" }, { .name = "own files by name" } };
+enum { OWN_LOOKUP, OWN_BY_ID, OWN_BY_NAME, OWN_WHOLE, NOWN };
+static Site g_ownSite[NOWN] = { { .name = "lookup of own files" }, { .name = "own files by ID" }, { .name = "own files by name" }, { .name = "whole own files by ID" } };
 __attribute__((used)) static uint64_t g_lookupBack;      /* the client's function, behind the instructions we replace */
 
 __attribute__((used)) static const char *own_file(int32_t id) {
@@ -823,12 +825,12 @@ static int is_lookup(size_t i, size_t n) {
     return 0;
 }
 
-/* NULL when each of the three is there once and all belong together, else what is wrong. */
+/* NULL when each of them is there once and all belong together, else what is wrong. */
 static const char *find_own_sites(size_t n) {
     static const uint32_t nop = 0xD503201F;
     static char text[100];
     size_t at[NOWN], count[NOWN] = { 0 };
-    uint64_t t, t2, a, table[NOWN] = { 0 }, called = 0;
+    uint64_t t, t2, a, table[NOWN] = { 0 }, called = 0, calledToo = 0;
     for (size_t i = 0; i + 40 < n; i++) {
         uint32_t w = W(i);
         if (w == 0xA9BD57F6 && is_lookup(i, n)) { count[OWN_LOOKUP]++; at[OWN_LOOKUP] = i; }
@@ -838,6 +840,13 @@ static const char *find_own_sites(size_t n) {
             && (W(i + 5) & 0xFFFFFFE0u) == 0x9A8003E0u && (W(i + 6) & 0xFF00001Fu) == (0xB4000000u | (W(i + 5) & 31))) {
             count[OWN_BY_ID]++; at[OWN_BY_ID] = i; table[OWN_BY_ID] = a;
             called = PC(i + 3) + (uint64_t)(sx(W(i + 3) & 0x03FFFFFF, 26) * 4);
+        }
+        /* read whole by ID: tbz wF,#0,<past it> ; ldr x0,<table> ; bl <lookup> ; cmp x0,#0 ; csel x0,xzr,x0,eq, and then by the
+         * hash of its name: cmp xN,#0 ; ccmp x0,#0,#0,ne ; b.ne */
+        if ((w & 31) != 2 && load_x0(i + 1, &a) && (W(i + 3) & 0xFC000000u) == 0x94000000u && W(i + 4) == 0xF100001F && W(i + 5) == 0x9A8003E0
+            && (W(i + 6) & 0xFFFFFC1Fu) == 0xF100001Fu && W(i + 7) == 0xFA401800 && (W(i + 8) & 0xFF00001Fu) == 0x54000001u) {
+            count[OWN_WHOLE]++; at[OWN_WHOLE] = i; table[OWN_WHOLE] = a;
+            calledToo = PC(i + 3) + (uint64_t)(sx(W(i + 3) & 0x03FFFFFF, 26) * 4);
         }
         /* open by name: tbz wF,#0,<past it> ; str wzr,[sp,#o] ; ldr x0,<table> ; cbz x0,<past it> ; add x2,sp,#o ;
          * mov x1,<hash of the name> ; bl ; cbz x0,<past it> ; mov xP,x0 (the one that reads a whole file goes on otherwise) */
@@ -852,7 +861,7 @@ static const char *find_own_sites(size_t n) {
         snprintf(text, sizeof text, "%s: found %zu times instead of once", g_ownSite[i].name, count[i]);
         return text;
     }
-    if (called != PC(at[OWN_LOOKUP]) || table[OWN_BY_ID] != table[OWN_BY_NAME]) return "the places for own files do not belong together";
+    if (called != PC(at[OWN_LOOKUP]) || calledToo != called || table[OWN_BY_ID] != table[OWN_BY_NAME] || table[OWN_WHOLE] != table[OWN_BY_ID]) return "the places for own files do not belong together";
     struct { uint32_t code[2]; uint64_t to; } jump = { { 0x58000050, 0xD61F0200 }, (uint64_t)(uintptr_t)own_lookup };       /* ldr x16,<to> ; br x16 */
     for (int i = 0; i < NOWN; i++) { g_ownSite[i].seen = 0; site_hit(&g_ownSite[i], at[i] * 4, i == OWN_LOOKUP ? (const void *)&jump : &nop, i == OWN_LOOKUP ? sizeof jump : 4); }
     g_lookupBack = (uint64_t)(uintptr_t)(g_text + at[OWN_LOOKUP] * 4 + sizeof jump);
@@ -967,7 +976,7 @@ static int thread_at(const uint8_t *at, size_t len) {
     return 0;
 }
 
-/* The three places for own files, all or none, in the code that search() has just read and that has come to rest; the other
+/* The places for own files, all or none, in the code that search() has just read and that has come to rest; the other
  * threads are stopped. 0: try again, a thread is in the way. */
 static int change_own_sites(void) {
     const char *bad;

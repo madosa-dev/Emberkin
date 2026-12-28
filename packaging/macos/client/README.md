@@ -78,9 +78,10 @@ left out. Nothing here ends a start: if they cannot be used, the client plays wi
   once, or anything about the change fails, the client ends before it can connect. Battle.net's settings (`net.battle`) and folders do not exist for the client,
   and it reaches no address but those of `--portal`, `--proxy` and `--servers`: another program on this computer is as closed
   to it as the internet.
-- With own files it changes three more places in the code, the counterparts of what `ModLoader.cs` changes on Windows: opening a
-  file by its ID and by its name looks for a file on the disk always, and the function that finds the path for an ID asks our
-  table first. All three or none: if one is missing, there twice, in use or cannot be written, none stays changed and the client goes
+- With own files it changes four more places in the code. Three are the counterparts of what `ModLoader.cs` changes on Windows: opening
+  a file by its ID and by its name looks for a file on the disk always, and the function that finds the path for an ID asks our
+  table first. The fourth is ours: reading a whole file by its ID looks for one as well, because the client reads its textures anew
+  that way after a change of the graphics settings. All four or none: if one is missing, there twice, in use or cannot be written, none stays changed and the client goes
   on without own files. The table cannot be written to once it is made. The paths in it were checked twice (here and in the library)
   and can be opened from inside the sandbox, which lets the client read that folder but neither write to it nor run anything in it.
 - The library also closes macOS's sandbox around the client, before its first line of code: network only to these ports on this computer, no
