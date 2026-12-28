@@ -18,6 +18,8 @@
 #   server-macos      mangosd, realmd, extractors against the client library of the same MySQL and Homebrew's OpenSSL 3,
 #                     with their libraries and OpenSSL's legacy provider, signed ad hoc
 #   proxy-macos       HermesProxy (self-contained single file, osx-arm64)
+#   client-macos      the module that starts the game's own Mac program (packaging/macos/client): its library built and
+#                     signed ad hoc, its tests run; goes into the launcher package
 # each checked with tools/check_macos_package.py: nothing outside the package and macOS itself is needed
 #
 # and the two ways to install that serve every release (they take the newest release's files, so they need one):
@@ -32,7 +34,7 @@ on:
   workflow_dispatch:
     inputs:
       parts:
-        description: "all, or a comma list of runtime, server, proxy, runtime-windows, server-windows, proxy-windows, windows (its three parts), runtime-macos, server-macos, proxy-macos, macos (its three parts, not in all), setup-windows, appimage, arctium"
+        description: "all, or a comma list of runtime, server, proxy, runtime-windows, server-windows, proxy-windows, windows (its three parts), runtime-macos, server-macos, proxy-macos, client-macos, macos (its four parts, not in all), setup-windows, appimage, arctium"
         default: "all"
       server_ref:
         description: "EternityCore branch or commit"
@@ -534,6 +536,43 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: proxy-macos-arm64
+          path: dist/
+
+  # the module for the game's own Mac program: nothing of the game's is needed to build and test it
+  client-macos:
+    if: contains(format(',{0},', inputs.parts), ',macos,') || contains(format(',{0},', inputs.parts), ',client-macos,')
+    runs-on: macos-26
+    steps:
+      - name: Access to the code
+        env:
+          TOKEN: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
+        run: '[ -n "$TOKEN" ] || { echo "::error::The secret EMBERKIN_SOURCE_TOKEN is missing"; exit 1; }'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            packaging/macos/client
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          repository: madosa-dev/EternityCore
+          ref: ${{ inputs.server_ref }}
+          token: ${{ secrets.EMBERKIN_SOURCE_TOKEN }}
+          path: EternityCore
+          sparse-checkout: contrib/release
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Tests
+        run: python3 -B -m unittest discover -s packaging/macos/client/tests
+      - name: Build and package
+        run: python3 EternityCore/contrib/release/build_release.py --component client-macos --client-source packaging/macos/client --out dist
+      - name: Nothing in it needs another computer's files
+        run: python3 tools/check_macos_package.py --forbid "$GITHUB_WORKSPACE" dist/client-macos-arm64.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: client-macos-arm64
           path: dist/
 
   # Emberkin's build of Arctium's last MIT launcher source (third_party/arctium-wow-launcher, EMBERKIN.md): the
