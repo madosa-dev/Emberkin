@@ -41,6 +41,8 @@ class WinMemory
 
         while (Data == null)
         {
+            ThrowIfEnded(_processHandle);
+
             Console.WriteLine("Refreshing client data...");
 
             Data = Read(BaseAddress, size);

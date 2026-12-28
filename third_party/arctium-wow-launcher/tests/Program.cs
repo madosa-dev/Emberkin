@@ -11,6 +11,7 @@ static void Check(bool success, string message)
 }
 
 TestNameplates();
+TestClientWait();
 
 var root = Directory.CreateTempSubdirectory("Arctium Jörg ").FullName;
 try
@@ -160,6 +161,33 @@ static void TestNameplates()
         Check(NameplateDistance.Find(File.ReadAllBytes(dump)).Select(f => f.Offset).SequenceEqual([0x1626010L, 0x16272F7L, 0x1627377L]),
             "The real client (a copy of its unpacked code)");
     Console.WriteLine("Nameplate tests passed.");
+}
+
+static void TestClientWait()
+{
+    Check(ClientWait.PauseFor("VirtualApple @ 2.50GHz") > 0, "A pause under Rosetta");
+    foreach (var brand in new[] { "", "Intel(R) Core(TM) i7-8700K CPU @ 3.70GHz", "AMD Ryzen 7 5800X 8-Core Processor", "Apple M1", "QEMU Virtual CPU" })
+        Check(ClientWait.PauseFor(brand) == 0, $"No pause on {brand}");
+
+    // The answers of the client one after another; a question about its end only after "no answer" (0).
+    (bool Result, int Questions, int Ends, int Sleeps) Run(int pause, bool ended, params long[] answers)
+    {
+        int questions = 0, ends = 0, sleeps = 0;
+        var result = ClientWait.ForImage(() => answers[questions++], () => { ends++; return ended; }, pause,
+            ms => { Check(ms == pause, "The length of the pause"); sleeps++; });
+        return (result, questions, ends, sleeps);
+    }
+
+    Check(Run(0, false, 0x1000, 0x1000, 0x3663000, 0x1000) == (true, 3, 0, 0), "Windows: only questions, no pause, stops at once");
+    Check(Run(10, false, 0x1000, 0x1000, 0x3663000, 0x1000) == (true, 3, 0, 2), "Rosetta: a pause between two questions, none at the end");
+    Check(Run(0, false, 0x1001) == (true, 1, 0, 0), "Ready at the first question");
+    Check(Run(0, false, 0, 0x1000, 0x2000) == (true, 3, 1, 0), "No answer yet, but the client runs");
+    Check(Run(0, true, 0x1000, 0) == (false, 2, 1, 0), "The client ended");
+    Check(ClientWait.StartAgain(1, 10) && ClientWait.StartAgain(4, 10) && !ClientWait.StartAgain(5, 10), "Rosetta: five starts at most");
+    Check(!ClientWait.StartAgain(1, 0), "Windows: no second start");
+    Check(ClientWait.TooLate(MemType.Mapped, 10) && !ClientWait.TooLate(MemType.Image, 10), "Rosetta: the moment missed");
+    Check(!ClientWait.TooLate(MemType.Mapped, 0), "Windows: goes on as before");
+    Console.WriteLine("Client wait tests passed.");
 }
 
 static class NativeWindows

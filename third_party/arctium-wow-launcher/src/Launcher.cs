@@ -161,7 +161,7 @@ static class Launcher
         return gameBinaryPath;
     }
 
-    public static bool LaunchGame(string appPath, string gameCommandLine, ParseResult commandLineResult)
+    public static bool LaunchGame(string appPath, string gameCommandLine, ParseResult commandLineResult, int attempt = 1)
     {
         // Build the version URL from the game binary build.
         var clientVersion = GetVersionValueFromClient(appPath);
@@ -200,14 +200,26 @@ static class Launcher
                 // Resume the process to initialize it.
                 NativeWindows.NtResumeProcess(processInfo.ProcessHandle);
 
-                MemoryBasicInformation mbi;
+                MemoryBasicInformation mbi = default;
+                var client = processInfo.ProcessHandle;
 
                 // Wait for the memory region to be initialized.
-                while (NativeWindows.VirtualQueryEx(processInfo.ProcessHandle, memory.BaseAddress, out mbi, MemoryBasicInformation.Size) == 0 ||
-                       mbi.RegionSize <= 0x1000)
-                { }
+                var initialized = ClientWait.ForImage(
+                    () => NativeWindows.VirtualQueryEx(client, memory.BaseAddress, out mbi, MemoryBasicInformation.Size) == 0 ? 0 : mbi.RegionSize,
+                    () => NativeWindows.HasEnded(client), ClientWait.Pause, Thread.Sleep);
 
-                if (mbi.BaseAddress != 0)
+                if (!initialized || ClientWait.TooLate(mbi.Type))
+                {
+                    Console.WriteLine(initialized ? "The client was faster than the launcher." : "The client ended while it started.");
+
+                    if (initialized)
+                        NativeWindows.TerminateProcess(client, 0);
+
+                    // It has not shown anything yet: start another one.
+                    if (ClientWait.StartAgain(attempt))
+                        return LaunchGame(appPath, gameCommandLine, commandLineResult, attempt + 1);
+                }
+                else if (mbi.BaseAddress != 0)
                 {
                     NativeWindows.NtSuspendProcess(processInfo.ProcessHandle);
 
@@ -388,6 +400,8 @@ static class Launcher
 
         while (initOffset == 0)
         {
+            NativeWindows.ThrowIfEnded(processInfo.ProcessHandle);
+
             initOffset = memory.Read(mbi.BaseAddress, (int)mbi.RegionSize)?.FindPattern(Patterns.Windows.Init) ?? 0;
 
             Console.WriteLine("Waiting for client initialization...");
@@ -397,7 +411,11 @@ static class Launcher
 
         while (memory.Read(initOffset + memory.BaseAddress, 1)?[0] == null ||
                memory.Read(initOffset + memory.BaseAddress, 1)?[0] == 0)
+        {
+            NativeWindows.ThrowIfEnded(processInfo.ProcessHandle);
+
             memory.Data = memory.Read(mbi.BaseAddress, (int)mbi.RegionSize);
+        }
 
         if (antiCrash)
             PrepareAntiCrash(memory, ref mbi, ref processInfo);

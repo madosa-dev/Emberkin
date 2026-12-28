@@ -16,6 +16,18 @@ static class NativeWindows
     [DllImport("kernel32.dll", EntryPoint = "CloseHandle")]
     public static extern void CloseHandle(nint handle);
 
+    [DllImport("kernel32.dll")]
+    static extern uint WaitForSingleObject(nint handle, uint milliseconds);
+
+    public static bool HasEnded(nint processHandle) => WaitForSingleObject(processHandle, 0) == 0;
+
+    // Reading the memory of a client that ended fails forever: do not wait for it.
+    public static void ThrowIfEnded(nint processHandle)
+    {
+        if (HasEnded(processHandle))
+            throw new InvalidOperationException("The client ended while it started.");
+    }
+
     // Memory
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern int VirtualQueryEx(nint hProcess, nint lpBaseAddress, out MemoryBasicInformation mbi, int dwSize);

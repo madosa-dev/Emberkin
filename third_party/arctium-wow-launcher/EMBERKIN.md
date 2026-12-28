@@ -42,6 +42,12 @@ state as uploaded to https://github.com/Worlgun/WoW-Launcher (commit d3bf9caed8c
    may go up to 100 yards. The client allows 41 for expansions but only 20 for classic, in three places. They are
    changed together in the running client, and only if all three look exactly as expected; otherwise the game starts
    with its 20 yards. The default stays 20: the player raises it in the PartyBot addon.
+9. `src/ClientWait.cs`, `src/Launcher.cs`, `src/IO/WinMemory.cs`, `src/Misc/NativeWindows.cs` (2026-12-28): under Rosetta 2
+   (Wine on an Apple silicon Mac) the launcher pauses 10 ms between two questions for the client's memory while the client
+   unpacks itself. Without a pause these questions ended the client; one that still ends there (about 1 in 10) or was
+   faster than the launcher is started again, five starts at most. Rosetta is told by the processor's name
+   (`VirtualApple`); on Windows and under Proton the launcher asks without a pause as before. On all systems it now stops
+   waiting when the client has ended.
 
 The release workflow builds it (Native AOT, win-x64, configuration `ReleaseSilentMode`, job `arctium`) into `arctium-win-x64.tar.gz`: the program
 and this license. The Emberkin launcher puts it into the client folder on request (page "Einrichtung"), only
