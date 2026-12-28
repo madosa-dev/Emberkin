@@ -424,6 +424,7 @@ def recover(storage):
     except FileNotFoundError:
         note = None
     if note:
+        storage.load()              # (what is there now)
         shmem = os.path.join(storage.folder, "shmem")
         now = sha256(read(shmem)) if os.path.exists(shmem) else None
         ours = {name: os.path.join(storage.folder, name) for name in note["indexes"]}

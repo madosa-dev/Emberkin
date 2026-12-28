@@ -102,7 +102,7 @@ def _sign(path, *args):
         raise ClientError(SIGNING, "The copy of the client could not be signed.", codesign=said[-500:])
 
 
-def original_problem(app, codesign=_codesign):
+def original_problem(app):
     """Why this is not Blizzard's unchanged client of our build, or None."""
     try:
         with open(os.path.join(app, "Contents", "Info.plist"), "rb") as f:
@@ -112,7 +112,7 @@ def original_problem(app, codesign=_codesign):
         same = False
     if not same:
         return f"This is not the Mac client {BUILD} with a part for Apple silicon."
-    if not codesign("--verify", "--deep", "--strict", "-R=" + BLIZZARD, app)[0]:
+    if not _codesign("--verify", "--deep", "--strict", "-R=" + BLIZZARD, app)[0]:
         return "The client's signature by Blizzard is missing or broken: a file in it was changed."
     return None
 
