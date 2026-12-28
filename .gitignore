@@ -1,1 +1,3 @@
 packaging/windows/update_runtime.pyz
+packaging/macos/client/emberkinpatch.dylib
+__pycache__/
