@@ -114,7 +114,7 @@ struct Service: Equatable {
             let tmp = home.appendingPathComponent("run/tmp")
             try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
             var env = ["ETERNITY_HOME":home.path, "HOME":NSHomeDirectory(), "PATH":"/usr/bin:/bin:/usr/sbin:/sbin",
-                       "TMPDIR":tmp.path + "/", "PYTHONNOUSERSITE":"1", "LANG":"en_US.UTF-8"]
+                       "TMPDIR":tmp.path + "/", "PYTHONNOUSERSITE":"1", "LANG":tr("en_US.UTF-8","de_DE.UTF-8")]
             #if DEVELOPMENT
             env["HOME"] = home.path
             #endif

@@ -74,6 +74,7 @@ import WebKit
     var activity: NSObjectProtocol?
     var starting = false
     var quitting = false
+    var asking = false
     var disconnected = false
     var lock: Int32 = -1
     var custom = false
@@ -92,13 +93,16 @@ import WebKit
         }
         #endif
         let parent = home.deletingLastPathComponent()
+        let reopen = Notification.Name((Bundle.main.bundleIdentifier ?? "Emberkin") + ".reopen")
         lock = open(parent.appendingPathComponent(".emberkin-window.lock").path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
         if lock >= 0 && flock(lock, LOCK_EX | LOCK_NB) != 0 {
+            DistributedNotificationCenter.default().postNotificationName(reopen, object:nil, userInfo:nil, deliverImmediately:true)
             if let id = Bundle.main.bundleIdentifier {
                 NSRunningApplication.runningApplications(withBundleIdentifier:id).first(where: { $0 != .current })?.activate()
             }
             exit(0)
         }
+        DistributedNotificationCenter.default().addObserver(self, selector:#selector(reopenWindow(_:)), name:reopen, object:nil)
         menu()
         window.title = "Emberkin"
         window.appearance = NSAppearance(named:.darkAqua)
@@ -211,12 +215,21 @@ import WebKit
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if quitting || browser == nil { return .terminateNow }
+        guard !asking else { return .terminateCancel }
+        asking = true
         Task { [self] in
-            let result = await confirmQuit()
-            quitting = result
-            sender.reply(toApplicationShouldTerminate:result)
+            quitting = await confirmQuit()
+            asking = false
+            if quitting { sender.terminate(nil) }
         }
-        return .terminateLater
+        return .terminateCancel
+    }
+
+    func ask(_ alert: NSAlert) async -> NSApplication.ModalResponse {
+        front()
+        return await withCheckedContinuation { result in
+            alert.beginSheetModal(for: window) { answer in result.resume(returning: answer) }
+        }
     }
 
     func confirmQuit() async -> Bool {
@@ -225,17 +238,20 @@ import WebKit
             alert.messageText = tr("Launcher status unknown","Launcher-Status unbekannt")
             alert.addButton(withTitle:tr("Close window and quit","Fenster schließen und beenden"))
             alert.addButton(withTitle:tr("Cancel","Abbrechen"))
-            return alert.runModal() == .alertFirstButtonReturn
+            return await ask(alert) == .alertFirstButtonReturn
         }
         if state.busy {
             let alert = NSAlert()
             alert.messageText = tr("Emberkin is still running","Emberkin läuft noch")
-            let active = state.services.filter { ["active","activating","deactivating"].contains($0.state) }.map(\.key)
+            let labels = ["db":tr("Database","Datenbank"), "mangosd":tr("World","Welt"),
+                          "realmd":tr("Login server","Login-Server"), "proxy":"Proxy", "chat":"Chat"]
+            let active = state.services.filter { ["active","activating","deactivating"].contains($0.state) }
+                .compactMap { labels[$0.key] }
             alert.informativeText = active.isEmpty ? tr("An operation is in progress.","Ein Vorgang läuft.") : active.joined(separator:", ")
             alert.addButton(withTitle:tr("Leave running","Weiterlaufen lassen"))
             alert.addButton(withTitle:tr("Stop and quit","Stoppen und beenden"))
             alert.addButton(withTitle:tr("Cancel","Abbrechen"))
-            switch alert.runModal() {
+            switch await ask(alert) {
             case .alertFirstButtonReturn: return true
             case .alertSecondButtonReturn: break
             default: return false
@@ -244,11 +260,12 @@ import WebKit
         if await service.quit() { return true }
         let alert = NSAlert()
         alert.messageText = tr("Could not stop safely. Check the launcher and try again.","Sicheres Beenden nicht möglich. Bitte Launcher prüfen und erneut versuchen.")
-        alert.runModal()
+        _ = await ask(alert)
         return false
     }
     func applicationWillTerminate(_ notification: Notification) { monitor?.cancel(); awake(false) }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { front(); return true }
+    @objc func reopenWindow(_ note: Notification) { front() }
     @objc func front() { window.deminiaturize(nil); window.makeKeyAndOrderFront(nil); NSApp.activate() }
     @objc func reload() { if disconnected { begin() } else { browser?.home() } }
     @objc func zoom(_ item:NSMenuItem) {
