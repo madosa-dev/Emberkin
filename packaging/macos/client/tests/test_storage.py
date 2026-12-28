@@ -615,6 +615,19 @@ class BuildInfo(Case):
                 st.localize_build_info(self.game.folder, "127.0.0.1:9")
                 self.assertEqual(common.read(original), data if wins else saved)
 
+    def test_an_original_with_another_first_line_is_kept(self):
+        """Other line ends or one more column: its servers count all the same."""
+        original = self.path(".build.info.emberkin-original")
+        real, now = self.servers(b"cdn.invalid", b""), self.servers(b"", b"")
+        lines = real.split(b"\n")
+        wider = b"\n".join([lines[0] + b"|New!STRING:0", *(line + b"|" if line else line for line in lines[1:])])
+        for name, saved in (("line ends", real.replace(b"\n", b"\r\n")), ("column", wider), ("unknown", b"something else")):
+            with self.subTest(name=name):
+                self.game.write(".build.info.emberkin-original", saved)
+                self.game.write(".build.info", now)
+                self.assertTrue(st.localize_build_info(self.game.folder, "127.0.0.1:9"))
+                self.assertEqual(common.read(original), saved)
+
     def test_our_row_twice(self):
         data = common.read(self.path())
         self.game.write(".build.info", data + data.splitlines(True)[-1])

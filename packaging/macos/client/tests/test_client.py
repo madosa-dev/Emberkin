@@ -315,6 +315,33 @@ class Prepare(Case):
         self.assertEqual(self.files(self.copy), {"personal.txt": b"somebody's"})
         self.assertFalse(os.path.lexists(os.path.join(os.path.dirname(self.copy), app.WORK)))
 
+    def test_a_folder_that_takes_the_copys_place_at_the_last_moment(self):
+        """After the last look at it: what was swapped out is looked at again, and goes back untouched."""
+        app.prepare(self.game.folder, self.library)
+        self.change("Resources/icon", b"other")
+        real, calls = app._exchange, []
+
+        def exchange(new, old):
+            if not calls:
+                shutil.rmtree(self.copy)
+                os.mkdir(self.copy)
+                with open(os.path.join(self.copy, "personal.txt"), "wb") as f:
+                    f.write(b"somebody's")
+            calls.append(1)
+            real(new, old)
+        with mock.patch.object(app, "_exchange", exchange):
+            self.assertEqual(self.refused(common.FILES, app.prepare, self.game.folder, self.library).details, {"in_the_way": self.copy})
+        self.assertEqual(self.files(self.copy), {"personal.txt": b"somebody's"})
+        self.assertFalse(os.path.lexists(os.path.join(os.path.dirname(self.copy), app.WORK)))
+
+    def test_no_proof_by_a_second_name(self):
+        os.mkdir(os.path.join(self.tmp, "a"))
+        with open(os.path.join(self.tmp, "file"), "wb") as f:
+            f.write(b"x")
+        os.link(os.path.join(self.tmp, "file"), os.path.join(self.tmp, "a", "file"))
+        with self.assertRaises(OSError):
+            common.read_inside(os.path.join(self.tmp, "a"), "file")
+
     def test_read_inside(self):
         os.makedirs(os.path.join(self.tmp, "a", "b"))
         for name in ("a/b/file", "file"):

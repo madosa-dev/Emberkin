@@ -190,11 +190,18 @@ def localize_build_info(game, server):
     path = os.path.join(game, ".build.info")
     data = read(path)
     lines = data.split(b"\n")
-    names = [c.split(b"!")[0] for c in lines[0].rstrip(b"\r").split(b"|")]
-    if not {b"CDN Hosts", b"CDN Servers", b"Version", b"Product"} <= set(names) or len(set(names)) != len(names):
+
+    def columns(lines):
+        """The names in the first line, None when it has an unknown form."""
+        names = [c.split(b"!")[0] for c in lines[0].rstrip(b"\r").split(b"|")]
+        known = {b"CDN Hosts", b"CDN Servers", b"Version", b"Product"} <= set(names) and len(set(names)) == len(names)
+        return names if known else None
+
+    names = columns(lines)
+    if not names:
         raise ClientError(WRONG_GAME, "The game folder's .build.info has an unknown form.")
 
-    def our_row(lines):
+    def our_row(lines, names):
         """(its number, its cells, its line end), None unless there is exactly one"""
         found = []
         for i, line in enumerate(lines[1:], 1):
@@ -205,9 +212,12 @@ def localize_build_info(game, server):
         return found[0] if len(found) == 1 else None
 
     def worth(lines):
-        """Of our row, for the player: 2 it names Battle.net's servers (in one column or both), 1 none at all, 0 it is only
-        ours or missing."""
-        row = our_row(lines) if lines[0] == names_line else None
+        """Of our row, for the player: 2 it names Battle.net's servers (in one column or both), 1 none at all (or the
+        file has an unknown form), 0 it is only ours or missing. Each file is read by its own first line."""
+        names = columns(lines)
+        if not names:
+            return 1
+        row = our_row(lines, names)
         if not row:
             return 0
         servers = [s for column in (b"CDN Hosts", b"CDN Servers") for s in row[1][names.index(column)].split()]
@@ -215,7 +225,7 @@ def localize_build_info(game, server):
             return 2
         return 0 if servers else 1
 
-    names_line, row = lines[0], our_row(lines)
+    row = our_row(lines, names)
     if not row:
         raise ClientError(WRONG_GAME, f"The game folder's .build.info does not name WoW Classic {BUILD} once.")
     i, cells, end = row

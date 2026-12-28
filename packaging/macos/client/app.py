@@ -341,6 +341,12 @@ def prepare_locked(game, library, app=None):
             os.unlink(copy)
         if os.path.lexists(copy):
             _exchange(new, copy)
+            try:
+                _refuse_foreign(new)    # what is deleted below is what was really taken away, not what was looked at before
+            except ClientError:
+                _exchange(new, copy)
+                _refuse_foreign(copy)
+                raise
         else:
             os.rename(new, copy)
     finally:
