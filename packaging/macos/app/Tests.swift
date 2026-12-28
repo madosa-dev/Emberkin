@@ -69,6 +69,14 @@ import CryptoKit
         let json = try JSONSerialization.jsonObject(with:receipt) as! [String:Any]
         let hashes = json["components"] as! [String:String]
         precondition(hashes.count == 2 && hashes["launcher"] != nil && hashes["runtime"] != nil)
+        // An update that lost power between its two renames: the only launcher that can repair it is set aside.
+        let admin = home.appendingPathComponent("app/contrib/eternity-admin")
+        let old = admin.appendingPathExtension("old"), journal = home.appendingPathComponent("run/update-pending.json")
+        try fm.moveItem(at:admin, to:old)
+        try Data("{}".utf8).write(to:journal)
+        try await setup.install { _,_,_ in fatalError("replaced an interrupted update") }
+        precondition(setup.ready(home) && !fm.fileExists(atPath:old.path))
+        try fm.removeItem(at:journal)
         try fm.removeItem(at:home.appendingPathComponent(Bootstrap.script))
         do {
             try await setup.install { _,_,_ in fatalError("replaced existing data") }
