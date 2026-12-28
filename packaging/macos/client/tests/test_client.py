@@ -502,6 +502,15 @@ class Start(Case):
         code, answer, _ = self.start("--custom-files", folder)
         self.assertEqual((code, answer["files"], answer["files_problem"]), (0, 0, "own files by ID: found 0 times instead of once"))
 
+    def test_all_own_files_or_no_start(self):
+        """The launcher asks this way first: it has to tell the proxy before the game runs."""
+        code, answer, _ = self.start("--custom-files", self.own("5;a.blp\n", "a.blp"), "--all-files")
+        self.assertEqual((code, answer["files"]), (0, 1))
+        with mock.patch.object(nativeclient.subprocess, "Popen", side_effect=AssertionError("started")):
+            for rows in ("5;a.blp\nnonsense\n", "nonsense\n"):
+                code, answer, _ = self.start("--custom-files", self.own(rows, "a.blp"), "--all-files")
+                self.assertEqual((code, answer["code"], answer["files_skipped"]), (20, 20, 1))
+
     def test_the_start_goes_on_without_own_files(self):
         code, answer, seen = self.start()
         self.assertEqual((code, "files" in answer, "files" in seen["orders"]), (0, False, False))

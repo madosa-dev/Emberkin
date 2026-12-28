@@ -12,7 +12,7 @@ python3 nativeclient.py add     --game DIR --from DIR     adds them, from a fold
 python3 nativeclient.py recover --game DIR                takes back an addition that was interrupted ("recovery_wanted" in check)
 python3 nativeclient.py prepare --game DIR                builds or renews "Emberkin Classic.app" beside the original
 python3 nativeclient.py start   --game DIR --data DIR --portal 127.0.0.1:PORT [--proxy 127.0.0.1:PORT ...]
-                                [--servers 127.0.0.1:PORT] [--login FILE|-] [--custom-files DIR] [--wait]
+                                [--servers 127.0.0.1:PORT] [--login FILE|-] [--custom-files DIR [--all-files]] [--wait]
 ```
 
 `--game` is the folder with `.build.info`. `check`, `prepare` and `start` take `--app` if the original lies elsewhere. Python
@@ -62,7 +62,8 @@ for each start (the last five stay), where `client.log` says what the library di
 from the command line or the environment. `start` hands it to the library in a 0600 file that is deleted as soon as it is read.
 The library gives it to the client once, in memory, in the form Battle.net would; it is never in any settings.
 
-**Own files:** `--custom-files DIR` names the folder that Emberkin's Arctium takes on Windows: `mappings/*.txt` with lines
+**Own files:** (with `--all-files` a start that could not use all of them is refused with 20 before anything runs)
+`--custom-files DIR` names the folder that Emberkin's Arctium takes on Windows: `mappings/*.txt` with lines
 `fileId;relative/path`, and `files/`. The client then opens these files in place of its own for those IDs. The rules are the ones
 of `CustomFileMappings.cs`: the first line for an ID counts, a line that leads out of `files/`, through a link or to no file is
 left out. Nothing here ends a start: if they cannot be used, the client plays without them. The answer says so:

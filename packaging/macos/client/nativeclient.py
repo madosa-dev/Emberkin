@@ -27,7 +27,7 @@ import time
 
 import app
 import storage
-from common import (BUILD, FILES, FLAVOR, IN_USE, NOT_READY, NOT_STARTED, WRONG_MAC, ClientError, locked, own_folder, programs_in, read,
+from common import (BUILD, FILES, FLAVOR, IN_USE, NOT_READY, NOT_STARTED, OWN_FILES, WRONG_MAC, ClientError, locked, own_folder, programs_in, read,
                     refuse_if_used, refuse_links, write_atomic)
 
 NOBODY = "127.0.0.1:9"              # the client's version and CDN requests: no program answers there
@@ -253,6 +253,8 @@ def _start_locked(args):
         if not orders["files"] or len(plistlib.dumps(orders)) >= ORDERS:
             del orders["files"]
             problem = problem or "too many own files"
+        if args.all_files and (problem or skipped):         # (nothing runs yet: who asked can tell the proxy first)
+            raise ClientError(OWN_FILES, "Not all own files can be used.", files_problem=problem, files_skipped=skipped)
     fd = os.open(handover, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)      # (the library deletes it at once)
     process = None
     try:
@@ -322,6 +324,7 @@ def main(argv=None):
     p.add_argument("--login", metavar="FILE", help="file with the login text (0600), - for the standard input")
     p.add_argument("--custom-files", metavar="DIR", help="own files for file IDs: mappings/*.txt (ID;relative/path) and files/. If they cannot be "
                                                           "used, the client starts without them (files, files_problem in the answer)")
+    p.add_argument("--all-files", action="store_true", help=f"refuse (code {OWN_FILES}) before the start when not all own files can be used")
     p.add_argument("--timeout", type=float, default=90, help="seconds until the client must be ready")
     p.add_argument("--wait", action="store_true", help="return when the game ends")
     p.add_argument("--direct", action="store_true", help="as a child of this program, not through macOS (for tests)")
