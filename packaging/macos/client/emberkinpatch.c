@@ -1,10 +1,16 @@
 /*
  * emberkinpatch.dylib - lets the native Mac client 1.14.2.42597 (arm64, no other) play on Emberkin's own server.
  * The changed copy of the client (app.py) loads it itself. nativeclient.py "start" hands it one file, named in the
- * environment variable EMBERKIN_CLIENT_START: a property list, 0600, deleted here as soon as it is read.
+ * environment variable EMBERKIN_CLIENT_START: .../start-XXXXXXXX/start.plist, 0600, in a folder made for this one start
+ * that only the user can open. It is deleted here as soon as it is read; a file anywhere else, or one that is not ours, is
+ * neither read nor deleted. Two files are written beside it:
  *
- *   status    path: "ready" or the reason of a failure, as JSON, for the launcher
- *   log       path: what happened; names of settings only, never a value
+ *   status.json   "ready" or the reason of a failure, for the launcher
+ *   client.log    what happened; names of settings only, never a value
+ *
+ * The property list:
+ *
+ *   emberkin  "start-1"
  *   servers   "host:port" for the client's version and CDN requests, in numbers (127.0.0.1:9: nobody answers)
  *   hosts     the addresses the client may connect to, in numbers (127.0.0.1)
  *   options   what the client's launcher login reads as Battle.net's "Launch Options/WoW/..." (WEB_TOKEN in plain)
@@ -12,18 +18,22 @@
  * In this order:
  *   1. Without that file, in any other build, or if one place to change is not found exactly once, the client ends
  *      with a message and an exit code (below). Until every change is in place it gets no connection at all.
+ *      Then macOS's sandbox closes for the whole run what the client has no business with (SANDBOX below): it holds
+ *      whichever way the client takes, 4. only gives it an answer it can live with.
  *   2. Its data is changed before any client code runs: keys and certificate bundle (Arctium's data, trusting the
  *      proxy's certificate), portal suffix, version and CDN addresses, telemetry host, and the name of Battle.net's
  *      settings, "net.battle".
  *   3. Its code is encrypted on disk and decrypts itself while starting. A thread waits for that, stops the other
- *      threads, finds the three places by pattern and changes them.
+ *      threads, finds the three places by pattern and changes them, until the code has come to rest. A thread that cannot
+ *      be stopped, a page that does not get its protection back, a second match or a changed place that does not stay
+ *      changed ends the client.
  *   4. For the whole run: Battle.net's settings, files and folders do not exist for the client. The only answers come
  *      from "options", WEB_TOKEN once. Connections and name lookups go to "hosts" only. No system proxy, no microphone.
  *
  * The client's own settings are kept by its bundle identifier; app.py gives the copy one of its own.
  *
  * Exit codes: 71 not started by Emberkin or a bad start file, 72 another client, 73 a place in the data, 74 a place in
- * the code, 75 the code was not decrypted in time.
+ * the code, 75 the code was not decrypted in time, 76 macOS did not accept the sandbox.
  *
  * Derived from classicpatch.c of Classic-Launcher, Copyright (c) 2026 b4bass, MIT (LICENSE-Classic-Launcher.txt).
  * Keys, certificate bundle and patterns from the Arctium Launcher, Copyright (c) 2021-2023 Arctium, MIT
@@ -40,6 +50,7 @@
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
 #include <mach/mach.h>
+#include <mach/mach_vm.h>
 #include <netdb.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
@@ -50,6 +61,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/param.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -61,9 +73,17 @@
 #error "arm64 only"
 #endif
 
-enum { EXIT_START = 71, EXIT_CLIENT = 72, EXIT_DATA = 73, EXIT_CODE = 74, EXIT_DECRYPT = 75 };
+enum { EXIT_START = 71, EXIT_CLIENT = 72, EXIT_DATA = 73, EXIT_CODE = 74, EXIT_DECRYPT = 75, EXIT_SANDBOX = 76 };
+
+/* What a finished library says about itself: app.py and build_release.py refuse one that is not for players. */
+#if defined(EMBERKINPATCH_TEST) || defined(EMBERKINPATCH_CHANGED) || defined(OWN_DOMAIN)
+__attribute__((used)) static const char g_kind[] = "EMBERKIN-NATIVE-CLIENT-TEST-BUILD";
+#else
+__attribute__((used)) static const char g_kind[] = "EMBERKIN-NATIVE-CLIENT-1";
+#endif
 
 #define BUILD "1.14.2.42597"
+#define IDENTIFIER "emberkin.client.classic"        /* as in app.py */
 static const uint8_t CLIENT_UUID[16] = { 0xF0, 0x56, 0x90, 0xF7, 0xBB, 0x21, 0x3B, 0x7D, 0xBF, 0x14, 0x1B, 0x36, 0xAD, 0x9C, 0xD3, 0x00 };
 
 #define BATTLENET "net.battle"
@@ -83,8 +103,8 @@ static double g_t0;
 static atomic_int g_ready;                     /* every change is in place: connections are allowed */
 
 /* from the start file */
-static FILE *g_log;
-static char g_status[1024];
+static int g_folder = -1;                      /* the folder of this start */
+static int g_log = -1;
 static char g_servers[64] = "127.0.0.1:9";
 static struct in_addr g_hosts[8];
 static int g_nHosts;
@@ -97,26 +117,39 @@ static double now(void) {
     return (double)ts.tv_sec + ts.tv_nsec / 1e9;
 }
 
+/* Without stdio and without memory of its own: it is also called while the other threads are stopped, and one of them may
+ * hold the lock of either. */
+static void put(int fd, const char *text, size_t n) {
+    while (fd >= 0 && n) {
+        ssize_t done = write(fd, text, n);
+        if (done <= 0) return;
+        text += done;
+        n -= (size_t)done;
+    }
+}
+
 static void say(const char *fmt, ...) {
-    char line[1024];
+    char text[1000], line[1064];
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(line, sizeof line, fmt, ap);
+    vsnprintf(text, sizeof text, fmt, ap);
     va_end(ap);
-    fprintf(stderr, "[emberkinpatch %6.3fs] %s\n", now() - g_t0, line);
-    if (g_log) { fprintf(g_log, "[%6.3fs] %s\n", now() - g_t0, line); fflush(g_log); }
+    unsigned ms = (unsigned)((now() - g_t0) * 1000);
+    int n = snprintf(line, sizeof line, "[emberkinpatch %2u.%03us] %s\n", ms / 1000, ms % 1000, text);
+    put(2, line, (size_t)n);
+    put(g_log, line, (size_t)n);
 }
 
 /* text: our own words only, without anything that JSON would have to escape */
 static void status(const char *state, int code, const char *text) {
-    if (!*g_status) return;
-    char tmp[sizeof g_status + 8];
-    snprintf(tmp, sizeof tmp, "%s.new", g_status);
-    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
+    char line[1200];
+    if (g_folder < 0) return;
+    int fd = openat(g_folder, "status.new", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0) return;
-    dprintf(fd, "{\"state\": \"%s\", \"pid\": %d, \"code\": %d, \"message\": \"%s\"}\n", state, getpid(), code, text);
+    int n = snprintf(line, sizeof line, "{\"state\": \"%s\", \"pid\": %d, \"code\": %d, \"message\": \"%s\"}\n", state, getpid(), code, text);
+    put(fd, line, (size_t)n);
     close(fd);
-    rename(tmp, g_status);
+    renameat(g_folder, "status.new", g_folder, "status.json");
 }
 
 __attribute__((noreturn)) static void fail(int code, const char *text) {
@@ -151,32 +184,49 @@ static CFDataRef encrypt_token(CFStringRef plain) {
     return ok ? CFDataCreate(NULL, out, (CFIndex)n) : NULL;
 }
 
-static CFDictionaryRef read_start_file(const char *path) {
+#define START_FILE "start.plist"
+
+/* The folder of `path` (.../start-XXXXXXXX/start.plist): reached without a single link, the user's own, closed to others.
+ * -1 for any other. */
+static int start_folder(const char *path) {
+    char folder[1024];
     struct stat st;
-    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
-    if (fd < 0) return NULL;
-    CFPropertyListRef plist = NULL;
+    const char *name = path ? strrchr(path, '/') : NULL;
+    if (!name || *path != '/' || strcmp(name, "/" START_FILE) || (size_t)(name - path) >= sizeof folder) return -1;
+    memcpy(folder, path, (size_t)(name - path));
+    folder[name - path] = 0;
+    const char *last = strrchr(folder, '/');
+    if (!last || strncmp(last, "/start-", 7)) return -1;
+    int fd = open(folder, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC);
+    if (fd >= 0 && (fstat(fd, &st) || st.st_uid != geteuid() || (st.st_mode & 077))) { close(fd); fd = -1; }
+    return fd;
+}
+
+/* The orders in that folder, NULL when they are not ours; only ours are deleted, and they are used only when that worked. */
+static CFDictionaryRef read_start_file(int folder) {
     static uint8_t buf[16384];
+    struct stat st;
+    CFPropertyListRef plist = NULL;
     ssize_t n = -1;
-    if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == geteuid() && (st.st_mode & 077) == 0) n = read(fd, buf, sizeof buf);
+    int fd = openat(folder, START_FILE, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return NULL;
+    if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == geteuid() && st.st_nlink == 1 && (st.st_mode & 077) == 0) n = read(fd, buf, sizeof buf);
     close(fd);
-    unlink(path);
     if (n > 0 && n < (ssize_t)sizeof buf) {
         CFDataRef d = CFDataCreate(NULL, buf, n);
         plist = CFPropertyListCreateWithData(NULL, d, kCFPropertyListImmutable, NULL, NULL);
         CFRelease(d);
     }
     memset_s(buf, sizeof buf, 0, sizeof buf);
-    return plist && CFGetTypeID(plist) == CFDictionaryGetTypeID() ? plist : NULL;
+    if (!plist) return NULL;
+    CFTypeRef ours = CFGetTypeID(plist) == CFDictionaryGetTypeID() ? CFDictionaryGetValue(plist, CFSTR("emberkin")) : NULL;
+    if (ours && CFEqual(ours, CFSTR("start-1")) && unlinkat(folder, START_FILE, 0) == 0) return plist;
+    CFRelease(plist);
+    return NULL;
 }
 
 static int take_start_file(CFDictionaryRef d) {
-    char path[1024], host[64], *port;
-    if (!text_of(CFDictionaryGetValue(d, CFSTR("status")), g_status, sizeof g_status)) return 0;
-    if (text_of(CFDictionaryGetValue(d, CFSTR("log")), path, sizeof path)) {
-        int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
-        if (fd >= 0) g_log = fdopen(fd, "w");
-    }
+    char host[64], *port;
     CFTypeRef v = CFDictionaryGetValue(d, CFSTR("servers"));
     if (v && !text_of(v, g_servers, sizeof g_servers)) return 0;
     snprintf(host, sizeof host, "%s", g_servers);
@@ -353,6 +403,39 @@ REPLACE(getaddrinfo, getaddrinfo);
 REPLACE(gethostbyname, gethostbyname);
 REPLACE(proxies, SCDynamicStoreCopyProxies);
 
+/* -- and the same once more by macOS itself, whichever way the client takes: another name for a file, a relative path, all
+ * settings at once, NSUserDefaults, a call past our functions, or a service that would do it for the client. What is refused
+ * here is in macOS's log ("Sandbox: ... deny", "cfprefsd: rejecting read"). Settings: only the copy's own, the general ones
+ * and macOS's. cfprefsd hands a program all settings whose file it may read, so the files have to be closed as well. */
+static const char SANDBOX[] =
+    "(version 1)(allow default)"
+    "(deny network*)"
+    "(allow network-outbound (remote ip \"localhost:*\") (remote unix-socket))"
+    "(allow network-bind network-inbound (local ip \"localhost:*\") (local unix-socket))"
+    "(deny network-outbound (literal \"/private/var/run/mDNSResponder\"))"
+    "(deny mach-lookup (global-name \"com.apple.dnssd.service\") (global-name \"com.apple.nsurlsessiond\")"
+    " (global-name-regex #\"^com\\.apple\\.WebKit\\.\") (xpc-service-name-regex #\"^com\\.apple\\.WebKit\\.\"))"
+    "(deny lsopen)"
+    "(deny device-microphone)(deny device-camera)"
+    "(deny user-preference-read user-preference-write)"
+    "(allow user-preference-read (preference-domain \"kCFPreferencesAnyApplication\") (preference-domain-prefix \"com.apple.\"))"
+    "(allow user-preference-read user-preference-write (preference-domain \"" IDENTIFIER "\"))"
+    "(deny file-read* file-write* (regex #\"/Library/Preferences(/|$)\"))(allow file-read-metadata (regex #\"/Library/Preferences$\"))"
+    "(allow file-read* (regex #\"/Library/Preferences/(ByHost/)?(com\\.apple\\.|\\.GlobalPreferences)\") (regex #\"^/Library/Preferences(/|$)\"))"
+    "(allow file-read* file-write* (regex #\"/Library/Preferences/(ByHost/)?emberkin\\.client\\.classic\\.\"))"
+    "(deny file-read* file-write* (regex #\"/Library/Preferences/(ByHost/)?([Nn][Ee][Tt]\\.[Bb][Aa][Tt][Tt][Ll][Ee]|[Cc][Oo][Mm]\\.[Bb][Ll][Ii][Zz][Zz][Aa][Rr][Dd]\\.)\")"
+    " (regex #\"/Library/Application Support/(Battle\\.net|Blizzard)\") (regex #\"^/Users/Shared/(Battle\\.net|Blizzard)\"))";
+
+/* macOS calls it out of date since 10.8 and has kept it since; browsers start their parts with it. */
+extern int sandbox_init(const char *profile, uint64_t flags, char **error);
+static void close_sandbox(void) {
+    char *error = NULL;
+    if (sandbox_init(SANDBOX, 0, &error)) {
+        say("sandbox: %s", error ? error : "?");
+        fail(EXIT_SANDBOX, "macOS did not accept the sandbox for the client");
+    }
+}
+
 /* -- the microphone: the client asks macOS for it while starting unless it is told that this has been answered. "Yes"
  * is the answer after which it does nothing more ("no" can open the system settings); nothing records: the voice chat
  * helper is not part of the copy. */
@@ -377,15 +460,33 @@ static int safe_read(const void *addr, void *buf, size_t n) {
     return vm_read_overwrite(mach_task_self(), (vm_address_t)addr, n, (vm_address_t)buf, &got) == KERN_SUCCESS && got == n;
 }
 
+/* The whole range can be executed; only: and not written to. (The client leaves its decrypted code open for both.) */
+static int runs(const void *addr, size_t n, int only) {
+    mach_vm_address_t at = (mach_vm_address_t)addr, end = at + n;
+    while (at < end) {
+        mach_vm_address_t start = at;
+        mach_vm_size_t size = 0;
+        vm_region_basic_info_data_64_t info;
+        mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
+        mach_port_t object = MACH_PORT_NULL;
+        if (mach_vm_region(mach_task_self(), &start, &size, VM_REGION_BASIC_INFO_64, (vm_region_info_t)&info, &count, &object) != KERN_SUCCESS
+            || start > at || (info.protection & ~(only ? 0 : VM_PROT_WRITE)) != (VM_PROT_READ | VM_PROT_EXECUTE)) return 0;
+        at = start + size;
+    }
+    return 1;
+}
+
 static int write_text(uint8_t *addr, const void *src, size_t n) {
     vm_address_t page = (vm_address_t)addr & ~(vm_address_t)(vm_page_size - 1);
     vm_size_t len = (((vm_address_t)addr + n + vm_page_size - 1) & ~(vm_address_t)(vm_page_size - 1)) - page;
     if (vm_protect(mach_task_self(), page, len, FALSE, VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY) != KERN_SUCCESS) return 0;
     memcpy(addr, src, n);
-    vm_protect(mach_task_self(), page, len, FALSE, VM_PROT_READ | VM_PROT_EXECUTE);
+    if (vm_protect(mach_task_self(), page, len, FALSE, VM_PROT_READ | VM_PROT_EXECUTE) != KERN_SUCCESS || !runs((void *)page, len, 1)) return 0;
     sys_icache_invalidate(addr, n);
     return memcmp(addr, src, n) == 0;
 }
+
+static int overlap(const uint8_t *a, size_t an, const uint8_t *b, size_t bn) { return a < b + bn && b < a + an; }
 
 static uint8_t *find_data(const void *pat, size_t len, size_t *count) {
     uint8_t *first = NULL;
@@ -408,6 +509,10 @@ static void patch_data(DataPatch *p, size_t n) {
         p[i].at = find_data(p[i].pattern, p[i].plen, &count);
         snprintf(text, sizeof text, "%s: found %zu times instead of once", p[i].name, count);
         if (count != 1 || p[i].at + p[i].dlen > g_dataHi) fail(EXIT_DATA, text);
+        for (size_t k = 0; k < i; k++) if (overlap(p[i].at, MAX(p[i].plen, p[i].dlen), p[k].at, MAX(p[k].plen, p[k].dlen))) {
+            snprintf(text, sizeof text, "%s: lies over %s", p[i].name, p[k].name);
+            fail(EXIT_DATA, text);
+        }
     }
     for (size_t i = 0; i < n; i++) {
         snprintf(text, sizeof text, "%s: could not be written", p[i].name);
@@ -422,21 +527,23 @@ typedef struct {
     size_t off;                    /* in __text */
     uint8_t oldb[24], newb[24];
     size_t len;
-    int found;                     /* different matches in the last search */
-    int done;
+    int seen;                      /* a search found it, at off */
+    int twice;                     /* one found it at another place too, then or later */
+    int done;                      /* changed */
 } Site;
 
 enum { SITE_CERTBUNDLE, SITE_SEED, SITE_CERTCHECK, NSITE };
 static Site g_site[NSITE] = { { .name = "certificate bundle" }, { .name = "seed" }, { .name = "certificate name" } };
 
+/* In a whole run a place may be found at one address only. (The seed's is found again after the change: what is
+ * searched for is not what is changed.) */
 static void site_hit(Site *s, size_t off, const void *newb, size_t len) {
-    if (s->done || (s->found && s->off == off)) return;
-    if (s->found++ == 0) {
-        s->off = off;
-        s->len = len;
-        memcpy(s->oldb, g_copy + off, len);
-        memcpy(s->newb, newb, len);
-    }
+    if (s->seen) { if (s->off != off) s->twice = 1; return; }
+    s->seen = 1;
+    s->off = off;
+    s->len = len;
+    memcpy(s->oldb, g_copy + off, len);
+    memcpy(s->newb, newb, len);
 }
 
 static uint32_t W(size_t i) { uint32_t w; memcpy(&w, g_copy + i * 4, 4); return w; }
@@ -532,6 +639,7 @@ static void find_certcheck(size_t n) {
         if ((W(i) & 0x9F000000u) != 0x90000000u || !addr_of(i, n, &rd, &a) || a != s) continue;
         for (size_t j = i; j-- > 0 && j + 64 > i;) {
             uint32_t m = W(j + 1), t = W(j + 2); uint64_t ok;
+            if (g_site[SITE_CERTCHECK].done && g_site[SITE_CERTCHECK].off == (j + 1) * 4) break;       /* ours, changed */
             if (!is_bl(W(j)) || (m & 0xFFFFFFE0u) != 0xAA0003E0u || (t & 0xFFF8001Fu) != 0x37000000u) continue;
             cond_target(t, PC(j + 2), &ok);
             if (ok > PC(i)) { uint32_t yes = 0xD2800020u; site_hit(&g_site[SITE_CERTCHECK], (j + 1) * 4, &yes, 4); }
@@ -544,25 +652,52 @@ static void find_certcheck(size_t n) {
 #define NSAMPLE 256
 static size_t g_sampleOff[NSAMPLE];
 static uint8_t (*g_sample)[4096];
-static thread_act_array_t g_threads;
-static mach_msg_type_number_t g_nThreads;
+#define MAX_THREADS 1024
+static thread_act_t g_stopped[MAX_THREADS];
+static unsigned g_nStopped;
 
-static void suspend_others(void) {
-    thread_t self = mach_thread_self();
-    if (task_threads(mach_task_self(), &g_threads, &g_nThreads) != KERN_SUCCESS) g_nThreads = 0;
-    for (mach_msg_type_number_t i = 0; i < g_nThreads; i++) if (g_threads[i] != self) thread_suspend(g_threads[i]);
-    mach_port_deallocate(mach_task_self(), self);
+/* A thread that ended by itself in the meantime runs nothing any more. */
+static int thread_gone(thread_act_t t, kern_return_t said) {
+    mach_port_type_t type = 0;
+    return said == KERN_TERMINATED || (mach_port_type(mach_task_self(), t, &type) == KERN_SUCCESS && (type & MACH_PORT_TYPE_DEAD_NAME));
 }
 
-static void resume_others(void) {
-    thread_t self = mach_thread_self();
-    for (mach_msg_type_number_t i = 0; i < g_nThreads; i++) {
-        if (g_threads[i] != self) thread_resume(g_threads[i]);
-        mach_port_deallocate(mach_task_self(), g_threads[i]);
+/* Stops all other threads. One can begin while the others are being stopped, so the list is read again until it holds nobody
+ * new. NULL, or what went wrong: then nobody may go on. */
+static const char *stop_others(void) {
+    thread_act_t self = pthread_mach_thread_np(pthread_self());
+    for (int pass = 0; pass < 50; pass++) {
+        thread_act_array_t list = NULL;
+        mach_msg_type_number_t n = 0;
+        const char *bad = NULL;
+        int fresh = 0;
+        if (task_threads(mach_task_self(), &list, &n) != KERN_SUCCESS) return "the client's threads could not be listed";
+        for (mach_msg_type_number_t i = 0; i < n; i++) {
+            int known = list[i] == self;
+            for (unsigned k = 0; k < g_nStopped && !known; k++) known = g_stopped[k] == list[i];
+            if (!known && !bad) {
+                kern_return_t said = g_nStopped < MAX_THREADS ? thread_suspend(list[i]) : KERN_NO_SPACE;
+                if (said == KERN_SUCCESS) { g_stopped[g_nStopped++] = list[i]; fresh = 1; continue; }     /* (keeps the right to it) */
+                if (!thread_gone(list[i], said)) bad = "a thread of the client could not be stopped";
+            }
+            mach_port_deallocate(mach_task_self(), list[i]);
+        }
+        vm_deallocate(mach_task_self(), (vm_address_t)list, n * sizeof *list);
+        if (bad) return bad;
+        if (!fresh) return NULL;
     }
-    mach_port_deallocate(mach_task_self(), self);
-    if (g_nThreads) vm_deallocate(mach_task_self(), (vm_address_t)g_threads, g_nThreads * sizeof(thread_t));
-    g_nThreads = 0;
+    return "the client keeps starting threads";
+}
+
+static const char *resume_others(void) {
+    const char *bad = NULL;
+    for (unsigned i = 0; i < g_nStopped; i++) {
+        kern_return_t said = thread_resume(g_stopped[i]);
+        if (said != KERN_SUCCESS && !thread_gone(g_stopped[i], said)) bad = "a thread of the client could not be resumed";
+        mach_port_deallocate(mach_task_self(), g_stopped[i]);
+    }
+    g_nStopped = 0;
+    return bad;
 }
 
 static int bytes_at(const Site *s, const uint8_t *want) {
@@ -577,15 +712,80 @@ static int decrypted(void) {
     return 1;
 }
 
-/* the number of places that hold the new code; writes those found exactly once. Other threads are stopped. */
+/* What must never be: found more than once, one place over another, a changed place that is not as we left it. */
+static void check_sites(void) {
+    char text[200];
+    for (int i = 0; i < NSITE; i++) {
+        const Site *s = &g_site[i];
+        if (s->twice) { snprintf(text, sizeof text, "%s: found more than once", s->name); fail(EXIT_CODE, text); }
+        if (s->done && !bytes_at(s, s->newb)) { snprintf(text, sizeof text, "%s: the client changed it back", s->name); fail(EXIT_CODE, text); }
+        for (int k = 0; k < i; k++) if (s->seen && g_site[k].seen && overlap(g_text + s->off, s->len, g_text + g_site[k].off, g_site[k].len)) {
+            snprintf(text, sizeof text, "%s: lies over %s", s->name, g_site[k].name);
+            fail(EXIT_CODE, text);
+        }
+    }
+}
+
+/* The number of changed places; changes those that are found and whose page the client has finished. Other threads are stopped. */
 static int apply_sites(void) {
-    int ok = 0;
+    int done = 0;
+    check_sites();
     for (int i = 0; i < NSITE; i++) {
         Site *s = &g_site[i];
-        if (!s->done && s->found != 1) continue;
-        if (bytes_at(s, s->newb) || (bytes_at(s, s->oldb) && write_text(g_text + s->off, s->newb, s->len))) { s->done = 1; ok++; }
+        if (s->seen && !s->done && bytes_at(s, s->oldb) && runs(g_text + s->off, s->len, 0)) {
+            char text[200];
+            snprintf(text, sizeof text, "%s: could not be written", s->name);
+            if (!write_text(g_text + s->off, s->newb, s->len)) fail(EXIT_CODE, text);
+            s->done = 1;
+        }
+        done += s->done;
     }
-    return ok;
+    return done;
+}
+
+static int search(void) {
+    size_t n = g_textSize / 4;
+    if (!safe_read(g_text, g_copy, g_textSize)) return 0;
+    find_certbundle(n);
+    find_seed(n, g_sigSlot);
+    find_certcheck(n);
+    return 1;
+}
+
+static uint64_t fingerprint(void) {
+    uint64_t h = 0xCBF29CE484222325ULL, w;
+    for (size_t i = 0; i + 8 <= g_textSize; i += 8) { memcpy(&w, g_copy + i, 8); h = (h ^ w) * 0x100000001B3ULL; h ^= h >> 29; }
+    return h;
+}
+
+/* The pages change in more than one pass, and a place matches only once its code is decrypted: search until every place is
+ * changed and two searches in a row have read the same code. Nothing may allocate while the client is stopped. */
+static void change_code(double seconds) {
+    double start = now();
+    uint64_t last = 0;
+    for (;;) {
+        const char *bad = stop_others();
+        if (bad) fail(EXIT_CODE, bad);
+        int before = 0, done = 0;
+        uint64_t code = 0;
+        for (int i = 0; i < NSITE; i++) before += g_site[i].done;
+        if (search()) {
+            done = apply_sites();
+            if (before == NSITE) code = fingerprint() | 1;
+        }
+        if ((bad = resume_others())) fail(EXIT_CODE, bad);
+        if (done == NSITE && code && code == last) return;
+        last = code;
+        if (now() - start > seconds) {
+            char text[200] = "the client's code does not come to rest";
+            for (int i = 0; i < NSITE; i++) if (!g_site[i].done) {
+                snprintf(text, sizeof text, "%s: %s", g_site[i].name, g_site[i].seen ? "could not be changed" : "found 0 times instead of once");
+                break;
+            }
+            fail(EXIT_CODE, text);
+        }
+        usleep(20000);
+    }
 }
 
 static void *watch(void *arg) {
@@ -594,49 +794,21 @@ static void *watch(void *arg) {
         if (now() - g_t0 > 60) fail(EXIT_DECRYPT, "the client did not decrypt its code within 60 seconds");
         usleep(1000);
     }
-    /* The pages change in more than one pass: search until each place is found, up to 10 s. A place matches only once
-     * its code is decrypted. Nothing may allocate while the client is stopped. */
-    double start = now();
-    size_t n = g_textSize / 4;
-    int ok = 0;
-    while (ok != NSITE) {
-        for (int i = 0; i < NSITE; i++) if (!g_site[i].done) g_site[i].found = 0;
-        suspend_others();
-        if (safe_read(g_text, g_copy, g_textSize)) {
-            find_certbundle(n);
-            find_seed(n, g_sigSlot);
-            find_certcheck(n);
-            ok = apply_sites();
-        }
-        resume_others();
-        if (ok != NSITE && now() - start > 10) {
-            char text[200];
-            for (int i = 0; i < NSITE; i++) if (!g_site[i].done) {
-                snprintf(text, sizeof text, "%s: found %d times instead of once, or could not be written", g_site[i].name, g_site[i].found);
-                fail(EXIT_CODE, text);
-            }
-        }
-        if (ok != NSITE) usleep(20000);
-    }
-    free(g_copy);
+    change_code(10);
     free(g_sample);
     no_microphone();
+    check_sites();
     atomic_store(&g_ready, 1);
-    say("%d places in the code changed; connections allowed", ok);
+    say("%d places in the code changed; connections allowed", NSITE);
     status("ready", 0, "");
 
+    /* Code that is decrypted later would show here. (Reading needs no stop.) */
     static const unsigned pauses[] = { 500, 2000, 5000, 15000 };
     for (size_t k = 0; k < sizeof pauses / sizeof *pauses; k++) {
         usleep(pauses[k] * 1000);
-        int bad = 0;
-        for (int i = 0; i < NSITE; i++) if (!bytes_at(&g_site[i], g_site[i].newb)) bad++;
-        if (!bad) continue;
-        say("%d places in the code were overwritten: changed again", bad);
-        suspend_others();
-        ok = apply_sites();
-        resume_others();
-        if (ok != NSITE) fail(EXIT_CODE, "the client changed its code back");
+        if (search()) check_sites();
     }
+    free(g_copy);
     return NULL;
 }
 
@@ -647,7 +819,9 @@ __attribute__((constructor))
 static void emberkinpatch_init(void) {
     g_t0 = now();
     const char *path = getenv("EMBERKIN_CLIENT_START");
-    CFDictionaryRef start = path ? read_start_file(path) : NULL;
+    g_folder = start_folder(path);
+    CFDictionaryRef start = g_folder >= 0 ? read_start_file(g_folder) : NULL;
+    if (start) g_log = openat(g_folder, "client.log", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     unsetenv("EMBERKIN_CLIENT_START");
     if (!start || !take_start_file(start)) {
         if (!path) CFUserNotificationDisplayNotice(20, kCFUserNotificationNoteAlertLevel, NULL, NULL, NULL, CFSTR("Emberkin"),
@@ -655,6 +829,7 @@ static void emberkinpatch_init(void) {
         fail(EXIT_START, path ? "the start file is missing or not valid" : "not started by Emberkin");
     }
     CFRelease(start);
+    close_sandbox();
 
     const struct mach_header_64 *mh = NULL;
     for (uint32_t i = 0; i < _dyld_image_count() && !mh; i++) {
