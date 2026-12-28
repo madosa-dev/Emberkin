@@ -5,7 +5,8 @@ It works on a game folder that was installed on Windows. `World of Warcraft Clas
 is only read. Nothing of Blizzard's is in this folder or in a package of Emberkin.
 
 ```
-python3 nativeclient.py check   --game DIR                what is there and what is not; "ready": true when it can start
+python3 nativeclient.py check   --game DIR                what is there and what is not; "ready": true when it can start;
+                                                          --files: with the list of missing
 python3 nativeclient.py missing --game DIR                the data files a Mac needs and the folder lacks
 python3 nativeclient.py add     --game DIR --from DIR     adds them, from a folder with one file each, named by its key
 python3 nativeclient.py prepare --game DIR                builds or renews "Emberkin Classic.app" beside the original

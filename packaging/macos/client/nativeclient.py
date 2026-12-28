@@ -62,7 +62,7 @@ def check(args):
     size = sum(f["size"] for f in gone)
     return {"ready": state == "ready" and not gone and not repair and not damage, "build": row["Version"], "original": original, "original_problem": problem,
             "copy": copy, "copy_state": state, "missing": len(gone), "missing_bytes": size, "repair_wanted": repair, "data_problem": damage,
-            "free_bytes": shutil.disk_usage(args.game).free, "used_by": programs_in(args.game)}
+            "free_bytes": shutil.disk_usage(args.game).free, "used_by": programs_in(args.game), **({"files": gone} if args.files else {})}
 
 
 def missing(args):
@@ -226,7 +226,7 @@ def main(argv=None):
             p.add_argument("--app", help=f"Blizzard's client (default: {app.ORIGINAL} in {FLAVOR})")
             p.add_argument("--library", default=os.path.join(HERE, app.LIBRARY), help=argparse.SUPPRESS)
         return p
-    command(check, "what is there and what is not")
+    command(check, "what is there and what is not").add_argument("--files", action="store_true", help="with the list that missing gives")
     command(missing, "list of the missing data files", client=False)
     command(add, "adds the missing data files", client=False).add_argument("--from", dest="source", required=True,
                                                                            help="folder with one file for each, named by its key")

@@ -407,6 +407,7 @@ class Commands(Case):
             self.assertEqual(self.command("add", "--from", source)[1]["added"], len(self.game.gone))
             self.assertEqual(self.command("prepare", "--library", self.library)[1]["changed"], True)
             self.assertEqual(self.command("check", "--library", self.library)[1]["ready"], True)
+            self.assertEqual(self.command("check", "--library", self.library, "--files")[1]["files"], [])
             with mock.patch.object(nativeclient.storage, "data_problem", return_value="cut off"):
                 answer = self.command("check", "--library", self.library)[1]
                 self.assertEqual((answer["ready"], answer["data_problem"]), (False, "cut off"))

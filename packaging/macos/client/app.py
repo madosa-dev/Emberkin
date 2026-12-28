@@ -268,9 +268,9 @@ def prepare_locked(game, library, app=None):
     try:
         ours = read(library)
     except OSError:
-        raise ClientError(UNEXPECTED, "Emberkin's library for the client is missing. Install Emberkin again.") from None
+        raise ClientError(UNEXPECTED, "Emberkin's library for the client is missing. Install Emberkin again.", library=True) from None
     if (problem := library_problem(ours)):
-        raise ClientError(UNEXPECTED, problem)
+        raise ClientError(UNEXPECTED, problem, library=True)
     if (problem := original_problem(original)):
         raise ClientError(WRONG_APP, problem)
     if (what := difference(copy, original, ours)) is None:
