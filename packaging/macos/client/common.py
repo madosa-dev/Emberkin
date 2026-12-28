@@ -57,7 +57,7 @@ def write_atomic(path, data, temporary, mode=None):
 @contextlib.contextmanager
 def locked(game):
     """One of our commands at a time per game folder."""
-    fd = os.open(os.path.join(game, ".emberkin.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    fd = os.open(os.path.join(game, ".emberkin.lock"), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)

@@ -645,6 +645,22 @@ def write_files(storage, files, step=lambda name: None):
     _drop_staging(storage)
 
 
+def _check_paths(game):
+    # The lock and the running-program check belong to this game folder. Following a link to
+    # another installation would let two launchers change the same archives under different locks.
+    data = os.path.join(game, "Data")
+    folder = os.path.join(data, "data")
+    bad = ClientError(STORAGE, "The game data contains a symbolic link. Use a separate copy of the game folder.")
+    if os.path.islink(data) or os.path.islink(folder):
+        raise bad
+    for root, prefixes in ((data, (".emberkin-",)), (folder, ("data.", "shmem", "CASCRepair.mrk"))):
+        if os.path.isdir(root):
+            with os.scandir(root) as items:
+                for item in items:
+                    if item.is_symlink() and (item.name.startswith(prefixes) or item.name.endswith(".idx")):
+                        raise bad
+
+
 def add(game, source, step=lambda name: None):
     """Adds what is missing from the folder `source` (one file for each, named by its key in hex). Returns what was
     done; with nothing missing, nothing is touched. If the client asks for a repair, every file is checked first; when all
@@ -652,6 +668,7 @@ def add(game, source, step=lambda name: None):
     game_row(game)
     with locked(game):
         refuse_if_used(game)
+        _check_paths(game)
         storage = Storage(game)
         recover(storage)
         gone = missing(game, storage)

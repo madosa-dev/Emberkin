@@ -325,6 +325,19 @@ class Add(Case):
         self.assertEqual(e.details, {"absent": [a], "wrong": [b]})
         self.assertEqual(self.game.state(), start)
 
+    def test_symlinks_do_not_borrow_another_installations_data(self):
+        before = self.game.state()
+        for name in ("Data", "Data/data", "Data/data/shmem", "Data/data/data.000", "Data/data/0000000003.idx"):
+            with self.subTest(name=name):
+                path = os.path.join(self.game.folder, name)
+                target = os.path.join(self.tmp, "other")
+                os.rename(path, target)
+                os.symlink(os.path.abspath(target), path)
+                self.refused(common.STORAGE, st.add, self.game.folder, self.source)
+                os.unlink(path)
+                os.rename(target, path)
+                self.assertEqual(self.game.state(), before)
+
     def test_no_space(self):
         start = self.game.state()
         with mock.patch.object(shutil, "disk_usage", return_value=mock.Mock(free=st.SPACE_LEFT + 100)):
