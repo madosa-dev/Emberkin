@@ -14,6 +14,7 @@
  *   servers   "host:port" for the client's version and CDN requests, in numbers (127.0.0.1:9: nobody answers)
  *   ports     the ports of the proxy on 127.0.0.1: the client may connect to these and to nothing else
  *   options   what the client's launcher login reads as Battle.net's "Launch Options/WoW/..." (WEB_TOKEN in plain)
+ *   files     optional, own files for file IDs: "folder" and "names" (ID -> path below that folder)
  *
  * In this order:
  *   1. Without that file, in any other build, or if one place to change is not found exactly once, the client ends
@@ -29,6 +30,8 @@
  *      changed ends the client.
  *   4. For the whole run: Battle.net's settings, files and folders do not exist for the client. The only answers come
  *      from "options", WEB_TOKEN once. Connections go to "ports" on 127.0.0.1 only. No system proxy, no microphone.
+ *   5. With "files", three more places are changed in the code that has come to rest, all of them or none (OWN FILES
+ *      below). If anything about that is not as expected, the client starts without own files, and status.json says why.
  *
  * The client's own settings are kept by its bundle identifier; app.py gives the copy one of its own.
  *
@@ -51,6 +54,7 @@
 #include <mach-o/loader.h>
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
+#include <mach/thread_status.h>
 #include <netdb.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
@@ -61,6 +65,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/param.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -112,6 +117,17 @@ static int g_nPorts;
 static CFDictionaryRef g_options;
 static CFDataRef g_token;                      /* WEB_TOKEN as the client expects it; given out once */
 
+/* own files (OWN FILES below) */
+typedef struct { int32_t id; const char *path; } Own;
+#define MAX_OWN 4096
+#define MAX_OWN_PATH 259                       /* as on Windows: the client's own table has room for that much */
+static const Own *g_own;                       /* sorted by ID; cannot be written to once it is made */
+static size_t g_nOwn;
+static char g_ownFolder[1024];                 /* empty: none wanted, or not usable */
+static char g_ownWhy[160];                     /* why there are none although some were wanted */
+__attribute__((used)) static atomic_int g_ownOn;         /* all three places are changed: the table counts */
+static atomic_uint g_ownAsked;
+
 static double now(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -150,7 +166,8 @@ static void status(const char *state, int code, const char *text) {
     if (g_folder < 0) return;
     int fd = openat(g_folder, "status.new", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0) return;
-    int n = snprintf(line, sizeof line, "{\"state\": \"%s\", \"pid\": %d, \"code\": %d, \"message\": \"%s\"}\n", state, getpid(), code, text);
+    int n = snprintf(line, sizeof line, "{\"state\": \"%s\", \"pid\": %d, \"code\": %d, \"message\": \"%s\", \"files\": %zu, \"files_problem\": \"%s\"}\n",
+                     state, getpid(), code, text, atomic_load(&g_ownOn) ? g_nOwn : 0, g_ownWhy);
     put(fd, line, (size_t)n);
     int known = fstat(fd, &st) == 0;
     close(fd);
@@ -210,7 +227,7 @@ static int start_folder(const char *path) {
 
 /* The orders in that folder, NULL when they are not ours; only ours are deleted, and they are used only when that worked. */
 static CFDictionaryRef read_start_file(int folder) {
-    static uint8_t buf[16384];
+    static uint8_t buf[1 << 20];
     struct stat st;
     CFPropertyListRef plist = NULL;
     ssize_t n = -1;
@@ -229,6 +246,87 @@ static CFDictionaryRef read_start_file(int folder) {
     if (ours && CFEqual(ours, CFSTR("start-1")) && unlinkat(folder, START_FILE, 0) == 0) return plist;
     CFRelease(plist);
     return NULL;
+}
+
+static void own_off(const char *why) {
+    atomic_store(&g_ownOn, 0);
+    snprintf(g_ownWhy, sizeof g_ownWhy, "%s", why);
+    say("without own files: %s", why);
+}
+
+/* A path of plain names: nothing that leads out of its folder, nothing that means something else to the client (it makes
+ * '/' of '\\') or in the sandbox's rules. */
+static int plain_path(const char *p) {
+    for (const char *part = p;; part++) {
+        size_t n = strcspn(part, "/");
+        if (!n || (n == 1 && *part == '.') || (n == 2 && !strncmp(part, "..", 2))) return 0;
+        for (size_t i = 0; i < n; i++) if ((uint8_t)part[i] < 32 || part[i] == 127 || part[i] == '\\' || part[i] == '"') return 0;
+        part += n;
+        if (!*part) return 1;
+    }
+}
+
+static int by_id(const void *a, const void *b) {
+    int32_t x = ((const Own *)a)->id, y = ((const Own *)b)->id;
+    return (x > y) - (x < y);
+}
+
+/* "files" of the start file -> g_ownFolder and the table. One entry that is not right: no own files at all (nativeclient.py
+ * has left out the rows it could not use). */
+static void take_own_files(CFTypeRef files) {
+    char name[16], path[1024];
+    if (!files) return;
+    CFTypeRef folder = CFGetTypeID(files) == CFDictionaryGetTypeID() ? CFDictionaryGetValue(files, CFSTR("folder")) : NULL;
+    CFDictionaryRef names = folder ? CFDictionaryGetValue(files, CFSTR("names")) : NULL;
+    if (!names || CFGetTypeID(names) != CFDictionaryGetTypeID() || !text_of(folder, g_ownFolder, sizeof g_ownFolder)
+        || *g_ownFolder != '/' || !plain_path(g_ownFolder + 1)) { *g_ownFolder = 0; own_off("the list of own files is not valid"); return; }
+    size_t n = (size_t)CFDictionaryGetCount(names), room = n * (sizeof(Own) + MAX_OWN_PATH + 1), at = n * sizeof(Own);
+    if (n < 1 || n > MAX_OWN) { *g_ownFolder = 0; own_off("too few or too many own files"); return; }
+    const void **keys = malloc(2 * n * sizeof *keys);
+    Own *table = mmap(NULL, room, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    int ok = keys && table != MAP_FAILED;
+    if (ok) CFDictionaryGetKeysAndValues(names, keys, keys + n);
+    for (size_t i = 0; ok && i < n; i++) {
+        ok = text_of(keys[i], name, sizeof name) && strspn(name, "0123456789") == strlen(name) && *name >= '1' && *name <= '9'
+            && strtoll(name, NULL, 10) <= INT32_MAX && text_of(keys[n + i], path, sizeof path) && plain_path(path);
+        if (!ok) break;
+        table[i].id = (int32_t)strtoll(name, NULL, 10);
+        table[i].path = (char *)table + at;
+        int len = snprintf((char *)table + at, MAX_OWN_PATH + 1, "%s/%s", g_ownFolder, path);
+        ok = len > 0 && len <= MAX_OWN_PATH;
+        at += (size_t)len + 1;
+    }
+    free(keys);
+    if (ok) {
+        qsort(table, n, sizeof *table, by_id);
+        for (size_t i = 1; ok && i < n; i++) ok = table[i].id != table[i - 1].id;
+        ok = ok && mprotect(table, room, PROT_READ) == 0;
+    }
+    if (!ok) {
+        if (table != MAP_FAILED) munmap(table, room);
+        *g_ownFolder = 0;
+        own_off("the list of own files is not valid");
+        return;
+    }
+    g_own = table;
+    g_nOwn = n;
+}
+
+/* Each is a plain file in that folder, reached without a link, and can be read from inside the sandbox. */
+static void check_own_files(void) {
+    if (!*g_ownFolder) return;
+    int folder = open(g_ownFolder, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC);
+    int ok = folder >= 0;
+    char text[100] = "the folder of own files cannot be read";
+    for (size_t i = 0; ok && i < g_nOwn; i++) {
+        struct stat st;
+        int fd = openat(folder, g_own[i].path + strlen(g_ownFolder) + 1, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC);
+        ok = fd >= 0 && fstat(fd, &st) == 0 && S_ISREG(st.st_mode);
+        if (fd >= 0) close(fd);
+        if (!ok) snprintf(text, sizeof text, "the own file for ID %d cannot be read", g_own[i].id);
+    }
+    if (folder >= 0) close(folder);
+    if (!ok) { *g_ownFolder = 0; own_off(text); }
 }
 
 static int take_start_file(CFDictionaryRef d) {
@@ -259,6 +357,7 @@ static int take_start_file(CFDictionaryRef d) {
         CFDictionaryRemoveValue(rest, CFSTR("WEB_TOKEN"));
         g_options = rest;
     }
+    take_own_files(CFDictionaryGetValue(d, CFSTR("files")));
     return 1;
 }
 
@@ -415,7 +514,8 @@ REPLACE(proxies, SCDynamicStoreCopyProxies);
  * settings at once, NSUserDefaults, a call past our functions, or a service that would do it for the client. What is refused
  * here is in macOS's log ("Sandbox: ... deny", "cfprefsd: rejecting read"). Settings: only the copy's own, the general ones
  * and macOS's. cfprefsd hands a program all settings whose file it may read, so the files have to be closed as well.
- * One more rule for each of the proxy's ports is added to it. */
+ * One more rule for each of the proxy's ports is added to it, and one for the folder of own files: the client may read it like
+ * any other, but change nothing in it and run nothing from it. */
 static const char SANDBOX[] =
     "(version 1)(allow default)"
     "(deny network*)"
@@ -438,10 +538,12 @@ static const char SANDBOX[] =
 /* macOS calls it out of date since 10.8 and has kept it since; browsers start their parts with it. */
 extern int sandbox_init(const char *profile, uint64_t flags, char **error);
 static void close_sandbox(void) {
-    char *error = NULL, profile[sizeof SANDBOX + MAX_PORTS * 80];
+    char *error = NULL, profile[sizeof SANDBOX + MAX_PORTS * 80 + sizeof g_ownFolder + 100];
     size_t n = (size_t)snprintf(profile, sizeof profile, "%s", SANDBOX);
     for (int i = 0; i < g_nPorts; i++)
         n += (size_t)snprintf(profile + n, sizeof profile - n, "(allow network-outbound (remote tcp \"localhost:%d\"))", g_ports[i]);
+    if (*g_ownFolder)                          /* (plain_path: nothing in it that a rule would read as its own) */
+        n += (size_t)snprintf(profile + n, sizeof profile - n, "(deny file-write* file-map-executable process-exec* (subpath \"%s\"))", g_ownFolder);
     if (sandbox_init(profile, 0, &error)) {
         say("sandbox: %s", error ? error : "?");
         fail(EXIT_SANDBOX, "macOS did not accept the sandbox for the client");
@@ -660,6 +762,103 @@ static void find_certcheck(size_t n) {
     }
 }
 
+/* ================================================================== OWN FILES
+ * The client can load a file from the disk ("[Loose file]") instead of its own data, but does so for few. It asks for
+ * that with bit 0 of a flag, when it opens a file by its ID and when it opens one by its name, and finds the path in a table.
+ * As the Arctium Launcher does on Windows (ModLoader.cs; LoadByFileId, LoadByFilePath, CustomFileIdHook):
+ *   - both ask for it always: the branch past it becomes a nop
+ *   - the function that looks an ID up in the client's table looks into ours first
+ * A file that cannot be opened then still comes from the client's data. */
+enum { OWN_LOOKUP, OWN_BY_ID, OWN_BY_NAME, NOWN };
+static Site g_ownSite[NOWN] = { { .name = "lookup of own files" }, { .name = "own files by ID" }, { .name = "own files by name" } };
+__attribute__((used)) static uint64_t g_lookupBack;      /* the client's function, behind the instructions we replace */
+
+__attribute__((used)) static const char *own_file(int32_t id) {
+    size_t lo = 0, hi = g_nOwn;
+    while (lo < hi) {
+        size_t mid = (lo + hi) / 2;
+        if (g_own[mid].id < id) lo = mid + 1; else hi = mid;
+    }
+    if (lo == g_nOwn || g_own[lo].id != id) return NULL;
+    atomic_fetch_add_explicit(&g_ownAsked, 1, memory_order_relaxed);
+    return g_own[lo].path;
+}
+
+/* const char *(the client's table, ID): ours, or what the client's function says. Its first four instructions are ours to
+ * run, the rest is where it was. */
+__attribute__((naked, used)) static const char *own_lookup(void *table, int32_t id) {
+    __asm__ volatile(
+        "adrp x16, _g_ownOn@PAGE\n ldr w16, [x16, _g_ownOn@PAGEOFF]\n cbz w16, 1f\n"
+        "stp x29, x30, [sp, #-0x20]!\n mov x29, sp\n stp x0, x1, [sp, #0x10]\n"
+        "mov w0, w1\n bl _own_file\n mov x16, x0\n"
+        "ldp x0, x1, [sp, #0x10]\n ldp x29, x30, [sp], #0x20\n"
+        "cbz x16, 1f\n mov x0, x16\n ret\n"
+        "1: stp x22, x21, [sp, #-0x30]!\n stp x20, x19, [sp, #0x10]\n stp x29, x30, [sp, #0x20]\n add x29, sp, #0x20\n"
+        "adrp x16, _g_lookupBack@PAGE\n ldr x16, [x16, _g_lookupBack@PAGEOFF]\n br x16");
+}
+
+/* ldr x0,[page of an adrp before it] : 1 and the address */
+static int load_x0(size_t i, uint64_t *a) {
+    uint32_t p = W(i), l = W(i + 1);
+    if ((p & 0x9F000000u) != 0x90000000u || (l & 0xFFC0001Fu) != 0xF9400000u || ((l >> 5) & 31) != (p & 31)) return 0;
+    int64_t imm = sx(((p >> 29) & 3) | (((p >> 5) & 0x7FFFF) << 2), 21);
+    *a = (PC(i) & ~0xFFFULL) + (uint64_t)(imm << 12) + ((l >> 10) & 0xFFF) * 8;
+    return 1;
+}
+/* tbz wF,#0,<forward> : 1 and the target */
+static int skips(size_t i, uint64_t *t) { return (W(i) & 0xFFF80000u) == 0x36000000u && cond_target(W(i), PC(i), t) && *t > PC(i); }
+
+/* The function that looks an ID up: (table, ID) -> path. Its beginning, then the bucket of the ID, a signed number of 32 bits,
+ * by MurmurHash3's last step: ldr x8,[table,#0x130] ; cbz ; sxtw x9,<ID> ; eor x9,x9,x9,lsr #33 ; mov x10,#0xff51afd7ed558ccd */
+static int is_lookup(size_t i, size_t n) {
+    static const uint32_t start[] = { 0xA9BD57F6, 0xA9014FF4, 0xA9027BFD, 0x910083FD, 0xAA0103F4, 0xAA0003F5 };
+    static const uint32_t bucket[] = { 0x93407E89, 0xCA498529, 0xD29199AA, 0xF2BDAAAA, 0xF2D5FAEA, 0xF2FFEA2A };
+    if (i + 40 >= n) return 0;
+    for (size_t k = 0; k < 6; k++) if (W(i + k) != start[k]) return 0;
+    for (size_t k = i + 6; k + 8 < i + 40; k++) if (W(k) == 0xF9409AA8 && (W(k + 1) & 0xFF00001Fu) == 0xB4000008u) {
+        size_t same = 0;
+        while (same < 6 && W(k + 2 + same) == bucket[same]) same++;
+        return same == 6;
+    }
+    return 0;
+}
+
+/* NULL when each of the three is there once and all belong together, else what is wrong. */
+static const char *find_own_sites(size_t n) {
+    static const uint32_t nop = 0xD503201F;
+    static char text[100];
+    size_t at[NOWN], count[NOWN] = { 0 };
+    uint64_t t, t2, a, table[NOWN] = { 0 }, called = 0;
+    for (size_t i = 0; i + 40 < n; i++) {
+        uint32_t w = W(i);
+        if (w == 0xA9BD57F6 && is_lookup(i, n)) { count[OWN_LOOKUP]++; at[OWN_LOOKUP] = i; }
+        if (!skips(i, &t)) continue;
+        /* open by ID: tbz w2,#0,<past it> ; ldr x0,<table> ; bl <lookup> ; cmp x0,#0 ; csel xP,xzr,x0,eq ; cbz xP */
+        if ((w & 31) == 2 && load_x0(i + 1, &a) && (W(i + 3) & 0xFC000000u) == 0x94000000u && W(i + 4) == 0xF100001F
+            && (W(i + 5) & 0xFFFFFFE0u) == 0x9A8003E0u && (W(i + 6) & 0xFF00001Fu) == (0xB4000000u | (W(i + 5) & 31))) {
+            count[OWN_BY_ID]++; at[OWN_BY_ID] = i; table[OWN_BY_ID] = a;
+            called = PC(i + 3) + (uint64_t)(sx(W(i + 3) & 0x03FFFFFF, 26) * 4);
+        }
+        /* open by name: tbz wF,#0,<past it> ; str wzr,[sp,#o] ; ldr x0,<table> ; cbz x0,<past it> ; add x2,sp,#o ;
+         * mov x1,<hash of the name> ; bl ; cbz x0,<past it> ; mov xP,x0 (the one that reads a whole file goes on otherwise) */
+        uint32_t o = (W(i + 1) >> 10) & 0xFFF;
+        if ((W(i + 1) & 0xFFC003FFu) == 0xB90003FFu && load_x0(i + 2, &a) && (W(i + 4) & 0xFF00001Fu) == 0xB4000000u && cond_target(W(i + 4), PC(i + 4), &t2) && t2 == t
+            && W(i + 5) == (0x910003E2u | (o * 4) << 10) && (W(i + 6) & 0xFFE0FFFFu) == 0xAA0003E1u && (W(i + 7) & 0xFC000000u) == 0x94000000u
+            && (W(i + 8) & 0xFF00001Fu) == 0xB4000000u && cond_target(W(i + 8), PC(i + 8), &t2) && t2 == t && (W(i + 9) & 0xFFFFFFE0u) == 0xAA0003E0u) {
+            count[OWN_BY_NAME]++; at[OWN_BY_NAME] = i; table[OWN_BY_NAME] = a;
+        }
+    }
+    for (int i = 0; i < NOWN; i++) if (count[i] != 1) {
+        snprintf(text, sizeof text, "%s: found %zu times instead of once", g_ownSite[i].name, count[i]);
+        return text;
+    }
+    if (called != PC(at[OWN_LOOKUP]) || table[OWN_BY_ID] != table[OWN_BY_NAME]) return "the places for own files do not belong together";
+    struct { uint32_t code[2]; uint64_t to; } jump = { { 0x58000050, 0xD61F0200 }, (uint64_t)(uintptr_t)own_lookup };       /* ldr x16,<to> ; br x16 */
+    for (int i = 0; i < NOWN; i++) { g_ownSite[i].seen = 0; site_hit(&g_ownSite[i], at[i] * 4, i == OWN_LOOKUP ? (const void *)&jump : &nop, i == OWN_LOOKUP ? sizeof jump : 4); }
+    g_lookupBack = (uint64_t)(uintptr_t)(g_text + at[OWN_LOOKUP] * 4 + sizeof jump);
+    return NULL;
+}
+
 /* ================================================================== waiting for the decryption, then the code */
 #define NSAMPLE 256
 static size_t g_sampleOff[NSAMPLE];
@@ -755,6 +954,63 @@ static int apply_sites(void) {
     return done;
 }
 
+/* A stopped thread is about to run what is changed here. */
+static int thread_at(const uint8_t *at, size_t len) {
+    for (unsigned i = 0; i < g_nStopped; i++) {
+        arm_thread_state64_t state;
+        mach_msg_type_number_t n = ARM_THREAD_STATE64_COUNT;
+        kern_return_t said = thread_get_state(g_stopped[i], ARM_THREAD_STATE64, (thread_state_t)&state, &n);
+        if (said != KERN_SUCCESS) { if (thread_gone(g_stopped[i], said)) continue; return 1; }
+        uint64_t pc = arm_thread_state64_get_pc(state), from = (uint64_t)(uintptr_t)at;
+        if (pc >= from && pc < from + len) return 1;
+    }
+    return 0;
+}
+
+/* The three places for own files, all or none, in the code that search() has just read and that has come to rest; the other
+ * threads are stopped. 0: try again, a thread is in the way. */
+static int change_own_sites(void) {
+    const char *bad;
+    char text[200];
+    if (!*g_ownFolder) return 1;
+    if ((bad = find_own_sites(g_textSize / 4))) { own_off(bad); return 1; }
+    for (int i = 0; i < NOWN; i++) {
+        const Site *s = &g_ownSite[i];
+        int lies = 0;
+        for (int k = 0; k < NSITE; k++) lies |= overlap(g_text + s->off, s->len, g_text + g_site[k].off, g_site[k].len);
+        if (lies || !bytes_at(s, s->oldb) || !runs(g_text + s->off, s->len, 0)) {
+            snprintf(text, sizeof text, "%s: could not be changed", s->name);
+            own_off(text);
+            return 1;
+        }
+    }
+    if (thread_at(g_text + g_ownSite[OWN_LOOKUP].off, g_ownSite[OWN_LOOKUP].len)) return 0;
+    for (int i = 0; i < NOWN; i++) if (!write_text(g_text + g_ownSite[i].off, g_ownSite[i].newb, g_ownSite[i].len)) {
+        for (int k = i; k >= 0; k--) {
+            const Site *s = &g_ownSite[k];
+            if (bytes_at(s, s->oldb) && runs(g_text + s->off, s->len, 0)) continue;
+            snprintf(text, sizeof text, "%s: could not be put back", s->name);
+            if (!write_text(g_text + s->off, s->oldb, s->len)) fail(EXIT_CODE, text);
+        }
+        snprintf(text, sizeof text, "%s: could not be written", g_ownSite[i].name);
+        own_off(text);
+        return 1;
+    }
+    for (int i = 0; i < NOWN; i++) g_ownSite[i].done = 1;
+    atomic_store(&g_ownOn, 1);
+    return 1;
+}
+
+/* Later: if one of them is not as we left it, the client goes on with its own files alone (own_lookup looks at g_ownOn). */
+static void check_own_sites(void) {
+    for (int i = 0; i < NOWN && atomic_load(&g_ownOn); i++) if (!bytes_at(&g_ownSite[i], g_ownSite[i].newb)) {
+        char text[200];
+        snprintf(text, sizeof text, "%s: the client changed it back", g_ownSite[i].name);
+        own_off(text);
+        status("ready", 0, "");
+    }
+}
+
 static int search(void) {
     size_t n = g_textSize / 4;
     if (!safe_read(g_text, g_copy, g_textSize)) return 0;
@@ -771,24 +1027,29 @@ static uint64_t fingerprint(void) {
 }
 
 /* The pages change in more than one pass, and a place matches only once its code is decrypted: search until every place is
- * changed and two searches in a row have read the same code. Nothing may allocate while the client is stopped. */
+ * changed and two searches in a row have read the same code. Then come the places for own files, in the same stop. Nothing may
+ * allocate while the client is stopped. */
 static void change_code(double seconds) {
     double start = now();
     uint64_t last = 0;
     for (;;) {
         const char *bad = stop_others();
         if (bad) fail(EXIT_CODE, bad);
-        int before = 0, done = 0;
+        int before = 0, done = 0, rests, late = now() - start > seconds;
         uint64_t code = 0;
         for (int i = 0; i < NSITE; i++) before += g_site[i].done;
         if (search()) {
             done = apply_sites();
             if (before == NSITE) code = fingerprint() | 1;
         }
+        rests = done == NSITE && code && code == last;
+        if (rests && !change_own_sites()) {
+            if (late) own_off("lookup of own files: always in use"); else rests = 0;
+        }
         if ((bad = resume_others())) fail(EXIT_CODE, bad);
-        if (done == NSITE && code && code == last) return;
+        if (rests) return;
         last = code;
-        if (now() - start > seconds) {
+        if (late) {
             char text[200] = "the client's code does not come to rest";
             for (int i = 0; i < NSITE; i++) if (!g_site[i].done) {
                 snprintf(text, sizeof text, "%s: %s", g_site[i].name, g_site[i].seen ? "could not be changed" : "found 0 times instead of once");
@@ -811,6 +1072,7 @@ static void *watch(void *arg) {
     no_microphone();
     check_sites();
     atomic_store(&g_ready, 1);
+    if (atomic_load(&g_ownOn)) say("%zu own files", g_nOwn);
     say("%d places in the code changed; connections allowed", NSITE);
     status("ready", 0, "");
 
@@ -819,7 +1081,9 @@ static void *watch(void *arg) {
     for (size_t k = 0; k < sizeof pauses / sizeof *pauses; k++) {
         usleep(pauses[k] * 1000);
         if (search()) check_sites();
+        check_own_sites();
     }
+    if (atomic_load(&g_ownOn)) say("own files asked for %u times until now", atomic_load(&g_ownAsked));
     free(g_copy);
     return NULL;
 }
@@ -843,6 +1107,7 @@ static void emberkinpatch_init(void) {
     }
     CFRelease(start);
     close_sandbox();
+    check_own_files();
 
     const struct mach_header_64 *mh = NULL;
     for (uint32_t i = 0; i < _dyld_image_count() && !mh; i++) {

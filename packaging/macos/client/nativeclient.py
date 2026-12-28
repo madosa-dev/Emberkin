@@ -32,6 +32,8 @@ from common import (BUILD, FILES, FLAVOR, IN_USE, NOT_READY, NOT_STARTED, WRONG_
 
 NOBODY = "127.0.0.1:9"              # the client's version and CDN requests: no program answers there
 KEEP = 5                            # folders of the last starts, for their logs
+MOST_FILES, LONGEST_PATH = 4096, 259        # own files, as in emberkinpatch.c
+ORDERS = 1 << 20                    # what the library reads of its orders
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -47,6 +49,60 @@ def address(text):
     if not m or not 0 < int(m[1]) < 65536:
         raise argparse.ArgumentTypeError("an address on 127.0.0.1 with a valid port is needed")
     return text
+
+
+# ------------------------------------------------------------------ own files (--custom-files)
+def _mapped(files, row):
+    """(ID, path below `files`) of one line "ID;relative/path". ValueError or OSError when it cannot be used: no link on the way
+    and no name that Windows would read as another one, so that a folder means the same on every system."""
+    number, _, path = (part.strip() for part in row.partition(";"))
+    if not re.fullmatch(r"[1-9][0-9]{0,9}", number) or int(number) > 0x7FFFFFFF:
+        raise ValueError("not a file ID")
+    parts, full = re.split(r"[/\\]", path), files
+    for i, part in enumerate(parts, 1):
+        if not part or part[-1] in ". " or re.search(r'[\x00-\x1f\x7f:;*?"<>|\ufffd]', part):
+            raise ValueError("not a path below the folder")
+        full = os.path.join(full, part)
+        mode = os.lstat(full).st_mode
+        if not (stat.S_ISREG(mode) if i == len(parts) else stat.S_ISDIR(mode)):
+            raise ValueError("a link, or not a file")
+    if len(os.fsencode(full)) > LONGEST_PATH:
+        raise ValueError("the path is too long")
+    return int(number), "/".join(parts)
+
+
+def custom_files(folder, *apart):
+    """The own files of a folder with mappings/*.txt and files/, as Emberkin's Arctium takes it on Windows (CustomFileMappings.cs):
+    ({"folder": ..., "names": {ID: path}} or None, why not, the number of lines left out). The first line for an ID counts. The
+    client may write nothing into files/, so nothing of `apart` may lie in it. Never raises: the game starts without them."""
+    names, skipped = {}, 0
+    try:
+        root = os.path.realpath(folder)
+        files, mappings = os.path.join(root, "files"), os.path.join(root, "mappings")
+        if not all(stat.S_ISDIR(os.lstat(p).st_mode) for p in (files, mappings)):
+            return None, "files or mappings is not a folder", 0
+        if re.search(r'[\x00-\x1f\x7f"\\]', files) or any((os.path.realpath(p) + "/").lower().startswith(files.lower() + "/") for p in apart):
+            return None, "the folder cannot be used for own files", 0
+        for name in sorted(n for n in os.listdir(mappings) if n.endswith(".txt")):
+            try:
+                with open(os.open(os.path.join(mappings, name), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), encoding="utf-8-sig", errors="replace") as f:
+                    rows = [row for row in f.read(ORDERS).splitlines() if row.strip()]
+            except OSError:
+                skipped += 1
+                continue
+            for row in rows:
+                try:
+                    number, path = _mapped(files, row)
+                    if str(number) in names:
+                        raise ValueError("a second line for this ID")
+                    names[str(number)] = path
+                except (OSError, ValueError):
+                    skipped += 1
+    except (OSError, ValueError):
+        return None, "the folder cannot be read", 0
+    if not names or len(names) > MOST_FILES:
+        return None, "no own files" if not names else "too many own files", skipped
+    return {"folder": files, "names": names}, None, skipped
 
 
 # ------------------------------------------------------------------ the commands
@@ -191,6 +247,12 @@ def _start_locked(args):
     if args.login:
         orders["options"] = {"WEB_TOKEN": login_text(args.login), "GAME_ACCOUNT": "WoW1"}
         arguments = ["-launcherlogin"]
+    problem, skipped = None, 0
+    if args.custom_files:
+        orders["files"], problem, skipped = custom_files(args.custom_files, game, home, temporary, folder)
+        if not orders["files"] or len(plistlib.dumps(orders)) >= ORDERS:
+            del orders["files"]
+            problem = problem or "too many own files"
     fd = os.open(handover, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)      # (the library deletes it at once)
     process = None
     try:
@@ -229,7 +291,8 @@ def _start_locked(args):
     if args.wait:
         while process.poll() is None if process else _alive(state["pid"]):
             time.sleep(0.5)
-    return {"pid": state["pid"], "log": log, "app_changed": made["changed"], **({"client_code": process.returncode} if process and args.wait else {})}
+    own = {"files": state.get("files", 0), "files_problem": problem or state.get("files_problem") or None, "files_skipped": skipped}
+    return {"pid": state["pid"], "log": log, "app_changed": made["changed"], **(own if args.custom_files else {}), **({"client_code": process.returncode} if process and args.wait else {})}
 
 
 def main(argv=None):
@@ -257,6 +320,8 @@ def main(argv=None):
                    help="another address of the proxy (login page, realm, world), once for each: the client reaches no other")
     p.add_argument("--servers", type=address, default=NOBODY, help="for the client's version and CDN requests (default: nobody)")
     p.add_argument("--login", metavar="FILE", help="file with the login text (0600), - for the standard input")
+    p.add_argument("--custom-files", metavar="DIR", help="own files for file IDs: mappings/*.txt (ID;relative/path) and files/. If they cannot be "
+                                                          "used, the client starts without them (files, files_problem in the answer)")
     p.add_argument("--timeout", type=float, default=90, help="seconds until the client must be ready")
     p.add_argument("--wait", action="store_true", help="return when the game ends")
     p.add_argument("--direct", action="store_true", help="as a child of this program, not through macOS (for tests)")
