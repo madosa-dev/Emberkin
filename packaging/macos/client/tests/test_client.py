@@ -72,8 +72,31 @@ class Case(unittest.TestCase):
         self.put("Helpers/Voice.app/x", b"x")
         self.put("_CodeSignature/x", b"x")
         self.library = os.path.join(self.tmp, "library")
-        with open(self.library, "wb") as f:
-            f.write(library())
+        self.release(library())
+
+    def release(self, data):
+        """Emberkin's library, with its digest beside it as in a release"""
+        for path, content in ((self.library, data), (self.library + ".sha256", common.sha256(data).encode() + b"\n")):
+            with open(path, "wb") as f:
+                f.write(content)
+
+    def other_installation(self, name="_classic_era_"):
+        """Another one's folder, with things that look like ours in it, linked into this game folder. (the link, its files)"""
+        there = os.path.join(self.tmp, "another game", os.path.basename(name))
+        for path in (".emberkin-app/old", ".emberkin-app/made-by-emberkin", "WTF/Config.wtf", "Config.wtf", "data/shmem",
+                     "Glues/Common/WOW_Classic-LogoHR.blp"):
+            os.makedirs(os.path.dirname(os.path.join(there, path)), exist_ok=True)
+            with open(os.path.join(there, path), "wb") as f:
+                f.write(b"Emberkin\n" if path.endswith("by-emberkin") else b'SET portal "eu"\n')
+        link = os.path.join(self.game.folder, name)
+        os.makedirs(os.path.dirname(link), exist_ok=True)
+        if os.path.lexists(link):
+            os.rename(link, link + "-aside")
+        os.symlink(there, link)
+        return link, self.files(there)
+
+    def files(self, folder):
+        return {os.path.relpath(os.path.join(d, n), folder): common.read(os.path.join(d, n)) for d, _, ns in os.walk(folder) for n in ns}
 
     def put(self, name, data):
         with open(os.path.join(self.original, "Contents", name), "wb") as f:
@@ -121,9 +144,6 @@ class Prepare(Case):
         super().setUp()
         self.codesign = mock.patch.object(app, "_codesign", return_value=(True, "")).start()
 
-    def files(self, folder):
-        return {os.path.relpath(os.path.join(d, n), folder): common.read(os.path.join(d, n)) for d, _, ns in os.walk(folder) for n in ns}
-
     def test_copy(self):
         before = self.files(self.original)
         with mock.patch.object(app, "original_problem", return_value=None):
@@ -134,8 +154,7 @@ class Prepare(Case):
             self.assertEqual(made["Contents/MacOS/" + app.PROGRAM], app.add_library(program(), app.LOAD_PATH))
             self.assertEqual(plistlib.loads(made["Contents/Info.plist"])["CFBundleIdentifier"], app.IDENTIFIER)
             self.assertEqual(app.prepare(self.game.folder, self.library), {"changed": False, "app": self.copy})
-            with open(self.library, "ab") as f:         # a new version of Emberkin
-                f.write(b"2")
+            self.release(library(b"2"))                 # a new version of Emberkin
             self.assertEqual(app.prepare(self.game.folder, self.library)["changed"], True)
             self.assertEqual(self.files(self.copy)["Contents/Frameworks/" + app.LIBRARY], library(b"2"))
         self.assertEqual(self.files(self.original), before)
@@ -198,23 +217,81 @@ class Prepare(Case):
         app.prepare(self.game.folder, self.library)
         before = self.files(self.copy)
         for data in (library(kind=app.FOR_TESTS), library() + app.FOR_TESTS, program(), b"library", b"", library()[:500], None):
-            os.unlink(self.library)
             if data is not None:
-                with open(self.library, "wb") as f:
-                    f.write(data)
-                self.assertIsNotNone(app.library_problem(data))
-            self.refused(common.UNEXPECTED, app.prepare, self.game.folder, self.library)
+                self.release(data)
+                self.assertIsNotNone(app.library_problem(data, common.sha256(data).encode()))
+            else:
+                os.unlink(self.library)
+            self.assertIs(self.refused(common.UNEXPECTED, app.prepare, self.game.folder, self.library).details["library"], True)
             self.assertEqual(self.files(self.copy), before)
+
+    def test_only_the_library_of_the_release(self):
+        """The right kind of file, with the right marks, but not the one the release names: we would sign it as ours."""
+        app.prepare(self.game.folder, self.library)
+        before = self.files(self.copy)
+        good = common.sha256(library()).encode()
+        self.assertIsNone(app.library_problem(library(), good + b"\n"))
+        for digest in (b"", b"\n", good[:63], good + b"0", good.upper(), common.sha256(library(b"2")).encode(), None):
+            with self.subTest(digest=digest):
+                if digest is None:
+                    os.unlink(self.library + ".sha256")
+                else:
+                    with open(self.library + ".sha256", "wb") as f:
+                        f.write(digest)
+                self.refused(common.UNEXPECTED, app.prepare, self.game.folder, self.library)
+        self.release(library())
+        with open(self.library, "ab") as f:             # one byte more, all marks still there
+            f.write(b"x")
+        self.assertIn("not the one of this release", str(self.refused(common.UNEXPECTED, app.prepare, self.game.folder, self.library)))
+        self.assertEqual(self.files(self.copy), before)
+
+    def test_links_into_another_installation(self):
+        for name in ("_classic_era_", "Data", "_classic_era_/WTF", "_classic_era_/Interface"):
+            with self.subTest(name=name):
+                link, theirs = self.other_installation(name)
+                e = self.refused(common.STORAGE, app.prepare, self.game.folder, self.library)
+                self.assertEqual(e.details["link"], name)
+                self.assertEqual(self.files(os.path.realpath(link)), theirs)
+                self.assertNotIn(".emberkin.lock", os.listdir(self.game.folder))
+                os.unlink(link)
+                if os.path.lexists(link + "-aside"):
+                    os.rename(link + "-aside", link)
+                shutil.rmtree(os.path.join(self.tmp, "another game"))
+        os.makedirs(os.path.join(self.game.folder, "_classic_era_", "Interface", "AddOns"))
+        os.symlink(self.tmp, os.path.join(self.game.folder, "_classic_era_", "Interface", "AddOns", "Mine"))
+        self.assertTrue(app.prepare(self.game.folder, self.library)["changed"])         # (a player's own addon folder)
+
+    def test_only_our_own_folders_are_deleted(self):
+        work = os.path.join(os.path.dirname(self.copy), app.WORK)
+        os.makedirs(os.path.join(work, "pictures"))
+        with open(os.path.join(work, "pictures", "x"), "wb") as f:
+            f.write(b"somebody's")
+        self.assertEqual(self.refused(common.FILES, app.prepare, self.game.folder, self.library).details, {"in_the_way": work})
+        self.assertEqual(self.files(work), {"pictures/x": b"somebody's"})
+        os.rename(work, self.copy)                      # the same in the place of the copy
+        self.assertEqual(self.refused(common.FILES, app.prepare, self.game.folder, self.library).details, {"in_the_way": self.copy})
+        self.assertEqual(self.files(self.copy), {"pictures/x": b"somebody's"})
+        os.makedirs(os.path.join(self.copy, "Contents"))        # another program
+        with open(os.path.join(self.copy, "Contents", "Info.plist"), "wb") as f:
+            plistlib.dump({"CFBundleIdentifier": "org.example"}, f)
+        self.refused(common.FILES, app.prepare, self.game.folder, self.library)
+        self.assertIn("pictures/x", self.files(self.copy))
+        shutil.rmtree(self.copy)
+        self.assertTrue(app.prepare(self.game.folder, self.library)["changed"])
+        self.assertFalse(os.path.lexists(work))
 
     def test_interrupted(self):
         backup = os.path.join(os.path.dirname(self.copy), ".emberkin-app-backup")
         os.mkdir(backup)
         app.prepare(self.game.folder, self.library)
         before = self.files(self.copy)
-        with open(self.library, "ab") as f:
-            f.write(b"2")
-        with mock.patch.object(app, "_sign", side_effect=Stop), mock.patch.object(shutil, "rmtree"), self.assertRaises(Stop):
-            app.prepare(self.game.folder, self.library)
+        self.release(library(b"2"))
+        pid = os.fork()                                 # killed while it builds: nothing is tidied up
+        if not pid:
+            with mock.patch.object(app, "_sign", side_effect=lambda *a: os._exit(9)):
+                app.prepare(self.game.folder, self.library)
+            os._exit(0)
+        self.assertEqual(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]), 9)
         self.assertEqual(self.files(self.copy), before)
         self.assertIn(".emberkin-app", os.listdir(os.path.dirname(self.copy)))
         self.assertTrue(app.prepare(self.game.folder, self.library)["changed"])
@@ -290,7 +367,8 @@ class Start(Case):
             self.assertEqual((seen["mode"], seen["orders"]["options"]["WEB_TOKEN"]), (0o600, WORD))
             self.assertEqual(seen["arguments"], ["-launcherlogin"])
             self.assertNotIn(WORD, json.dumps([seen["arguments"], seen["environment"]]))
-            self.assertEqual(seen["orders"]["hosts"], ["127.0.0.1"])
+            self.assertEqual(seen["orders"]["ports"], [1119])
+            self.assertNotIn("hosts", seen["orders"])
             self.assertEqual((seen["folder"], seen["orders"]["emberkin"]), (self.game.folder, "start-1"))
         for folder, _, names in os.walk(self.data):     # and nowhere afterwards (this test's own client wrote "seen")
             for name in names:
@@ -314,6 +392,64 @@ class Start(Case):
         self.assertEqual((seen["arguments"], seen["orders"]["options"], seen["orders"]["servers"]), ([], {}, nativeclient.NOBODY))
         self.assertIn(b'SET portal "127.0.0.1:1119"', common.read(os.path.join(self.game.folder, "_classic_era_", "WTF", "Config.wtf")))
         self.assertEqual(nativeclient.storage.game_row(self.game.folder)["CDN Hosts"], nativeclient.NOBODY)
+
+    def test_the_proxys_ports_only(self):
+        _, _, seen = self.start("--proxy", "127.0.0.1:8086", "--proxy", "127.0.0.1:8081", "--proxy", "127.0.0.1:8086")
+        self.assertEqual(seen["orders"]["ports"], [1119, 8081, 8086])
+        _, _, seen = self.start("--servers", "127.0.0.1:81")
+        self.assertEqual(seen["orders"]["ports"], [81, 1119])
+
+    def test_links_into_another_installation(self):
+        """Nothing is prepared, deleted or written, neither there nor here."""
+        for name in ("_classic_era_", "Data", "_classic_era_/WTF"):
+            with self.subTest(name=name):
+                link, theirs = self.other_installation(name)
+                code, answer = self.command("start", "--library", self.library, "--data", self.data, "--portal", "127.0.0.1:1", "--direct")
+                self.assertEqual((code, answer["link"]), (common.STORAGE, name))
+                self.assertEqual(self.files(os.path.realpath(link)), theirs)
+                self.prepared.assert_not_called()
+                self.assertFalse(os.path.exists(self.data))
+                os.unlink(link)
+                if os.path.lexists(link + "-aside"):
+                    os.rename(link + "-aside", link)
+                shutil.rmtree(os.path.join(self.tmp, "another game"))
+
+    def test_the_game_folder_through_a_link(self):
+        real, link = self.game.folder, os.path.join(self.tmp, "my game")
+        os.symlink(real, link)
+        self.game.folder = link
+        try:
+            with mock.patch.object(self, "mine", lambda: Start.mine(self, real)):
+                self.assertEqual(self.start()[2]["folder"], real)
+        finally:
+            self.game.folder = real
+
+    def test_an_interrupted_addition(self):
+        """Stopped after an index got its name: taken back under the lock before the start, and then the files are missing."""
+        game = madeup.Game(os.path.join(self.tmp, "interrupted"))
+        before = game.state()
+
+        def stop(name):
+            if name == "index 0f":
+                raise Stop
+        with self.assertRaises(Stop):
+            nativeclient.storage.add(game.folder, game.deliver(os.path.join(self.tmp, "files 2")), stop)
+        copy = app.paths(game.folder)[1]
+        shutil.copytree(self.copy, copy, dirs_exist_ok=True)
+        self.prepared.return_value = {"changed": False, "app": copy}
+        self.game = game
+        with mock.patch.object(app, "difference", return_value=None), mock.patch.object(app, "original_problem", return_value=None):
+            answer = self.command("check", "--library", self.library)[1]
+        self.assertEqual((answer["ready"], answer["recovery_wanted"], answer["copy_state"]), (False, True, "ready"))
+        args = ("start", "--library", self.library, "--data", self.data, "--portal", "127.0.0.1:1", "--direct")
+        with mock.patch.object(nativeclient, "refuse_if_used", side_effect=common.ClientError(common.IN_USE, "in use")):
+            self.assertEqual(self.command(*args)[0], common.IN_USE)             # (not while somebody works with the data)
+        code, answer = self.command(*args)
+        self.assertEqual((code, answer["missing"]), (common.NOT_READY, len(game.gone)))
+        self.assertFalse(os.path.exists(os.path.join(self.data, "native-client")))
+        self.assertEqual({k: v for k, v in game.state().items() if k.startswith("Data/data/")},
+                         {k: v for k, v in before.items() if k.startswith("Data/data/")})
+        self.assertEqual(self.command("recover")[1]["recovered"], False)
 
     def test_client_refuses(self):
         os.makedirs(os.path.join(self.mine(), "home"), 0o700)
@@ -345,21 +481,33 @@ class Start(Case):
         self.assertEqual(self.command(*args)[0], common.WRONG_APP)
 
     def test_the_copy_is_checked_at_every_start(self):
-        """The real check: a copy that is not ours never runs; without the original there is nothing to compare with."""
-        self.prepared.stop()
+        """The real check: a copy that is not what we built never runs. Without the original there is nothing to compare
+        with; with it a new copy is built in its place, and that one runs."""
         mock.patch.stopall()
         ran = os.path.join(self.tmp, "ran")
         path = os.path.join(self.copy, "Contents", "MacOS", app.PROGRAM)
         with open(path, "w", encoding="utf-8") as f:
             f.write(f"#!/bin/sh\ntouch '{ran}'\n")
         with open(os.path.join(self.copy, "Contents", "Info.plist"), "wb") as f:
-            plistlib.dump({"EmberkinRecipe": app.recipe(self.original, common.read(self.library))}, f)
+            plistlib.dump({"CFBundleIdentifier": app.IDENTIFIER, "EmberkinRecipe": app.recipe(self.original, common.read(self.library))}, f)
         args = ("start", "--library", self.library, "--data", self.data, "--portal", "127.0.0.1:1", "--direct", "--login", "-")
-        shutil.rmtree(self.original)
+        foreign, aside, started = common.read(path), os.path.join(self.tmp, "aside.app"), []
+
+        def popen(command, **kw):
+            started.append(common.read(command[0]))
+            raise OSError("this test starts nothing")
         for original in (False, True):
+            if not original:
+                os.rename(self.original, aside)
+            else:
+                os.rename(aside, self.original)
             with self.subTest(original=original), mock.patch.object(common, "_uses", return_value=[]), \
-                    mock.patch.object(nativeclient, "need_mac"), mock.patch.object(app, "_codesign", return_value=(True, "")):
-                self.assertEqual(self.command(*args, given=WORD)[0], common.WRONG_APP)
+                    mock.patch.object(nativeclient, "need_mac"), mock.patch.object(app, "_codesign", return_value=(True, "")), \
+                    mock.patch.object(nativeclient.subprocess, "Popen", popen):
+                self.assertEqual(common.read(path), foreign)
+                self.assertEqual(self.command(*args, given=WORD)[0], common.UNEXPECTED if original else common.WRONG_APP)
+                self.assertEqual(started, [app.add_library(program(), app.LOAD_PATH)] if original else [])
+                self.assertEqual(common.read(path) == foreign, not original)
                 self.assertFalse(os.path.exists(ran))
 
     def test_two_game_folders(self):
@@ -403,6 +551,7 @@ class Commands(Case):
         with mock.patch.object(app, "_codesign", return_value=(True, "")):
             code, answer = self.command("check", "--library", self.library)
             self.assertEqual((code, answer["ready"], answer["copy_state"], answer["missing"]), (0, False, "none", len(self.game.gone)))
+            self.assertIs(answer["recovery_wanted"], False)
             source = self.game.deliver(os.path.join(self.tmp, "files"))
             self.assertEqual(self.command("missing")[1]["count"], len(self.game.gone))
             self.assertEqual(self.command("add", "--from", source)[1]["added"], len(self.game.gone))

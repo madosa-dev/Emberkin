@@ -3,7 +3,7 @@
  * The changed copy of the client (app.py) loads it itself. nativeclient.py "start" hands it one file, named in the
  * environment variable EMBERKIN_CLIENT_START: .../start-XXXXXXXX/start.plist, 0600, in a folder made for this one start
  * that only the user can open. It is deleted here as soon as it is read; a file anywhere else, or one that is not ours, is
- * neither read nor deleted. Two files are written beside it:
+ * neither read nor deleted. Once it is accepted, two files are written beside it, and never over one that is not ours:
  *
  *   status.json   "ready" or the reason of a failure, for the launcher
  *   client.log    what happened; names of settings only, never a value
@@ -12,7 +12,7 @@
  *
  *   emberkin  "start-1"
  *   servers   "host:port" for the client's version and CDN requests, in numbers (127.0.0.1:9: nobody answers)
- *   hosts     the addresses the client may connect to, in numbers (127.0.0.1)
+ *   ports     the ports of the proxy on 127.0.0.1: the client may connect to these and to nothing else
  *   options   what the client's launcher login reads as Battle.net's "Launch Options/WoW/..." (WEB_TOKEN in plain)
  *
  * In this order:
@@ -28,7 +28,7 @@
  *      be stopped, a page that does not get its protection back, a second match or a changed place that does not stay
  *      changed ends the client.
  *   4. For the whole run: Battle.net's settings, files and folders do not exist for the client. The only answers come
- *      from "options", WEB_TOKEN once. Connections and name lookups go to "hosts" only. No system proxy, no microphone.
+ *      from "options", WEB_TOKEN once. Connections go to "ports" on 127.0.0.1 only. No system proxy, no microphone.
  *
  * The client's own settings are kept by its bundle identifier; app.py gives the copy one of its own.
  *
@@ -103,11 +103,12 @@ static double g_t0;
 static atomic_int g_ready;                     /* every change is in place: connections are allowed */
 
 /* from the start file */
-static int g_folder = -1;                      /* the folder of this start */
+static int g_folder = -1;                      /* the folder of this start, once its orders are accepted */
 static int g_log = -1;
 static char g_servers[64] = "127.0.0.1:9";
-static struct in_addr g_hosts[8];
-static int g_nHosts;
+#define MAX_PORTS 8
+static uint16_t g_ports[MAX_PORTS];            /* of the proxy, on 127.0.0.1 */
+static int g_nPorts;
 static CFDictionaryRef g_options;
 static CFDataRef g_token;                      /* WEB_TOKEN as the client expects it; given out once */
 
@@ -142,14 +143,21 @@ static void say(const char *fmt, ...) {
 
 /* text: our own words only, without anything that JSON would have to escape */
 static void status(const char *state, int code, const char *text) {
+    static struct stat mine;                   /* the status.json we wrote */
+    static int wrote;
     char line[1200];
+    struct stat st, there;
     if (g_folder < 0) return;
     int fd = openat(g_folder, "status.new", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0) return;
     int n = snprintf(line, sizeof line, "{\"state\": \"%s\", \"pid\": %d, \"code\": %d, \"message\": \"%s\"}\n", state, getpid(), code, text);
     put(fd, line, (size_t)n);
+    int known = fstat(fd, &st) == 0;
     close(fd);
-    renameat(g_folder, "status.new", g_folder, "status.json");
+    /* the first one only where there is none, a later one only over our own */
+    int over = wrote && fstatat(g_folder, "status.json", &there, AT_SYMLINK_NOFOLLOW) == 0 && there.st_ino == mine.st_ino && there.st_dev == mine.st_dev;
+    if (known && renameatx_np(g_folder, "status.new", g_folder, "status.json", over ? 0 : RENAME_EXCL) == 0) { mine = st; wrote = 1; }
+    else unlinkat(g_folder, "status.new", 0);
 }
 
 __attribute__((noreturn)) static void fail(int code, const char *text) {
@@ -159,8 +167,6 @@ __attribute__((noreturn)) static void fail(int code, const char *text) {
 }
 
 /* ================================================================== the start file */
-static int parse_host(const char *s, struct in_addr *a) { return inet_pton(AF_INET, s, a) == 1; }
-
 static int text_of(CFTypeRef v, char *out, size_t n) {
     return v && CFGetTypeID(v) == CFStringGetTypeID() && CFStringGetCString(v, out, (CFIndex)n, kCFStringEncodingUTF8);
 }
@@ -234,13 +240,16 @@ static int take_start_file(CFDictionaryRef d) {
     *port++ = 0;
     if (strcmp(host, "127.0.0.1") || !*port || strlen(port) > 5 || strspn(port, "0123456789") != strlen(port)
         || atoi(port) < 1 || atoi(port) > 65535) return 0;
-    CFArrayRef hosts = CFDictionaryGetValue(d, CFSTR("hosts"));
-    if (hosts) {
-        if (CFGetTypeID(hosts) != CFArrayGetTypeID() || CFArrayGetCount(hosts) != 1
-            || !text_of(CFArrayGetValueAtIndex(hosts, 0), host, sizeof host) || strcmp(host, "127.0.0.1")) return 0;
+    CFArrayRef ports = CFDictionaryGetValue(d, CFSTR("ports"));
+    if (!ports || CFGetTypeID(ports) != CFArrayGetTypeID() || CFArrayGetCount(ports) < 1 || CFArrayGetCount(ports) > MAX_PORTS) return 0;
+    g_nPorts = 0;
+    for (CFIndex i = 0; i < CFArrayGetCount(ports); i++) {
+        CFNumberRef number = CFArrayGetValueAtIndex(ports, i);
+        int64_t value = 0;
+        if (CFGetTypeID(number) != CFNumberGetTypeID() || CFNumberIsFloatType(number) || !CFNumberGetValue(number, kCFNumberSInt64Type, &value)
+            || value < 1 || value > 65535) return 0;
+        g_ports[g_nPorts++] = (uint16_t)value;
     }
-    if (!parse_host("127.0.0.1", &g_hosts[0])) return 0;
-    g_nHosts = 1;
     CFDictionaryRef options = CFDictionaryGetValue(d, CFSTR("options"));
     if (options) {
         if (CFGetTypeID(options) != CFDictionaryGetTypeID()) return 0;
@@ -351,12 +360,13 @@ static int allowed(const struct sockaddr *a) {
     if (!a) return 0;
     if (a->sa_family != AF_INET && a->sa_family != AF_INET6) return 1;      /* (the system's own local sockets) */
     char s[INET6_ADDRSTRLEN] = "?";
+    const struct sockaddr_in *in = (const struct sockaddr_in *)a;          /* (the port lies at the same place in both) */
     if (a->sa_family == AF_INET) {
-        const struct sockaddr_in *in = (const struct sockaddr_in *)a;
-        for (int i = 0; atomic_load(&g_ready) && i < g_nHosts; i++) if (in->sin_addr.s_addr == g_hosts[i].s_addr) return 1;
+        for (int i = 0; atomic_load(&g_ready) && in->sin_addr.s_addr == htonl(INADDR_LOOPBACK) && i < g_nPorts; i++)
+            if (in->sin_port == htons(g_ports[i])) return 1;
         inet_ntop(AF_INET, &in->sin_addr, s, sizeof s);
     } else inet_ntop(AF_INET6, &((const struct sockaddr_in6 *)a)->sin6_addr, s, sizeof s);
-    say("connection to %s refused%s", s, atomic_load(&g_ready) ? "" : " (not ready yet)");
+    say("connection to %s port %d refused%s", s, ntohs(in->sin_port), atomic_load(&g_ready) ? "" : " (not ready yet)");
     return 0;
 }
 static int my_connect(int s, const struct sockaddr *a, socklen_t n) {
@@ -374,11 +384,9 @@ static ssize_t my_sendto(int s, const void *b, size_t n, int flags, const struct
     errno = EHOSTUNREACH;
     return -1;
 }
-/* names are not looked up: only addresses in numbers that are allowed, and "localhost" */
+/* names are not looked up: only 127.0.0.1 and "localhost" */
 static int allowed_name(const char *host) {
-    struct in_addr a;
-    if (!host || !strcmp(host, "localhost")) return 1;
-    if (parse_host(host, &a)) for (int i = 0; i < g_nHosts; i++) if (a.s_addr == g_hosts[i].s_addr) return 1;
+    if (!host || !strcmp(host, "localhost") || !strcmp(host, "127.0.0.1")) return 1;
     say("name %s not looked up", host);
     return 0;
 }
@@ -406,11 +414,12 @@ REPLACE(proxies, SCDynamicStoreCopyProxies);
 /* -- and the same once more by macOS itself, whichever way the client takes: another name for a file, a relative path, all
  * settings at once, NSUserDefaults, a call past our functions, or a service that would do it for the client. What is refused
  * here is in macOS's log ("Sandbox: ... deny", "cfprefsd: rejecting read"). Settings: only the copy's own, the general ones
- * and macOS's. cfprefsd hands a program all settings whose file it may read, so the files have to be closed as well. */
+ * and macOS's. cfprefsd hands a program all settings whose file it may read, so the files have to be closed as well.
+ * One more rule for each of the proxy's ports is added to it. */
 static const char SANDBOX[] =
     "(version 1)(allow default)"
     "(deny network*)"
-    "(allow network-outbound (remote ip \"localhost:*\") (remote unix-socket))"
+    "(allow network-outbound (remote unix-socket))"
     "(allow network-bind network-inbound (local ip \"localhost:*\") (local unix-socket))"
     "(deny network-outbound (literal \"/private/var/run/mDNSResponder\"))"
     "(deny mach-lookup (global-name \"com.apple.dnssd.service\") (global-name \"com.apple.nsurlsessiond\")"
@@ -429,8 +438,11 @@ static const char SANDBOX[] =
 /* macOS calls it out of date since 10.8 and has kept it since; browsers start their parts with it. */
 extern int sandbox_init(const char *profile, uint64_t flags, char **error);
 static void close_sandbox(void) {
-    char *error = NULL;
-    if (sandbox_init(SANDBOX, 0, &error)) {
+    char *error = NULL, profile[sizeof SANDBOX + MAX_PORTS * 80];
+    size_t n = (size_t)snprintf(profile, sizeof profile, "%s", SANDBOX);
+    for (int i = 0; i < g_nPorts; i++)
+        n += (size_t)snprintf(profile + n, sizeof profile - n, "(allow network-outbound (remote tcp \"localhost:%d\"))", g_ports[i]);
+    if (sandbox_init(profile, 0, &error)) {
         say("sandbox: %s", error ? error : "?");
         fail(EXIT_SANDBOX, "macOS did not accept the sandbox for the client");
     }
@@ -819,9 +831,10 @@ __attribute__((constructor))
 static void emberkinpatch_init(void) {
     g_t0 = now();
     const char *path = getenv("EMBERKIN_CLIENT_START");
-    g_folder = start_folder(path);
-    CFDictionaryRef start = g_folder >= 0 ? read_start_file(g_folder) : NULL;
-    if (start) g_log = openat(g_folder, "client.log", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    /* Until the orders in it are accepted (they are ours, and deleted), it is just some folder: nothing is written there. */
+    int folder = start_folder(path);
+    CFDictionaryRef start = folder >= 0 ? read_start_file(folder) : NULL;
+    if (start) g_log = openat(g_folder = folder, "client.log", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     unsetenv("EMBERKIN_CLIENT_START");
     if (!start || !take_start_file(start)) {
         if (!path) CFUserNotificationDisplayNotice(20, kCFUserNotificationNoteAlertLevel, NULL, NULL, NULL, CFSTR("Emberkin"),

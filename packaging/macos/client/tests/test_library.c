@@ -80,6 +80,18 @@ static void put_file(const char *path, const char *body, int mode) {
 }
 
 #define OURS "<key>emberkin</key><string>start-1</string>"
+#define PORTS "<key>ports</key><array><integer>1119</integer><integer>8086</integer></array>"
+#define PORT(x) "<key>ports</key><array>" x "</array>"
+
+/* what a file holds, "" when there is none */
+static const char *text_in(const char *path) {
+    static char text[1300];
+    int fd = open(path, O_RDONLY | O_NOFOLLOW);
+    ssize_t n = fd < 0 ? 0 : read(fd, text, sizeof text - 1);
+    close(fd);
+    text[n > 0 ? n : 0] = 0;
+    return text;
+}
 
 static void test_start_file(const char *root) {
     char folder[900], path[1024], other[1024], link_[1024];
@@ -129,30 +141,88 @@ static void test_start_file(const char *root) {
     chmod(folder, 0700);
 
     static const char *const bad[] = { "<key>servers</key><string>example.com:80</string>", "<key>servers</key><string>127.0.0.1</string>",
-        "<key>servers</key><string>192.0.2.1:80</string>", "<key>hosts</key><array><string>192.0.2.1</string></array>",
+        "<key>servers</key><string>192.0.2.1:80</string>",
         "<key>servers</key><string>127.0.0.1:0</string>", "<key>servers</key><string>127.0.0.1:65536</string>",
-        "<key>servers</key><string>127.0.0.1:80/x</string>", "<key>hosts</key><array><string>example.com</string></array>",
+        "<key>servers</key><string>127.0.0.1:80/x</string>",
         "<key>options</key><string>x</string>", "<key>options</key><dict><key>WEB_TOKEN</key><integer>1</integer></dict>" };
+    static const char *const badPorts[] = { "", "<key>hosts</key><array><string>127.0.0.1</string></array>", "<key>ports</key><integer>1119</integer>",
+        PORT(""), PORT("<integer>0</integer>"), PORT("<integer>65536</integer>"), PORT("<integer>-1</integer>"), PORT("<string>1119</string>"),
+        PORT("<string>*</string>"), PORT("<real>1119.5</real>"), PORT("<integer>1119</integer><integer>4294968415</integer>"),
+        PORT("<integer>1</integer><integer>2</integer><integer>3</integer><integer>4</integer><integer>5</integer><integer>6</integer><integer>7</integer>"
+             "<integer>8</integer><integer>9</integer>") };
     char body[1500];
-    for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
-        snprintf(body, sizeof body, OURS "%s", bad[i]);
+    size_t nBad = sizeof bad / sizeof *bad;
+    for (size_t i = 0; i < nBad + sizeof badPorts / sizeof *badPorts; i++) {
+        if (i < nBad) snprintf(body, sizeof body, OURS PORTS "%s", bad[i]);
+        else snprintf(body, sizeof body, OURS "%s", badPorts[i - nBad]);
         put_file(path, body, 0600);
         CFDictionaryRef d = read_start_file(at);
         CHECK(access(path, F_OK) != 0);                 /* ours: gone, whatever was in it */
         CHECK(d && !take_start_file(d));
     }
-    put_file(path, OURS "<key>servers</key><string>127.0.0.1:81</string><key>options</key><dict><key>WEB_TOKEN</key><string>made-up</string>"
+    put_file(path, OURS PORTS "<key>servers</key><string>127.0.0.1:81</string><key>options</key><dict><key>WEB_TOKEN</key><string>made-up</string>"
         "<key>GAME_ACCOUNT</key><string>WoW1</string></dict>", 0600);
     CFDictionaryRef d = read_start_file(at);
     CHECK(d && take_start_file(d));
-    CHECK(!strcmp(g_servers, "127.0.0.1:81") && g_nHosts == 1);
+    CHECK(!strcmp(g_servers, "127.0.0.1:81") && g_nPorts == 2 && g_ports[0] == 1119 && g_ports[1] == 8086);
 
     g_folder = at;
     snprintf(path, sizeof path, "%s/status.json", folder);
-    status("ready", 0, "");
-    CHECK(access(path, F_OK) == 0);
+    status("starting", 0, "");
+    status("ready", 0, "");                             /* over our own */
+    CHECK(strstr(text_in(path), "ready"));
+    unlink(path);
+    put_file(path, "somebody's", 0600);                 /* in its place since then */
+    status("failed", 1, "");
+    CHECK(strstr(text_in(path), "somebody's"));
+    snprintf(other, sizeof other, "%s/status.new", folder);
+    CHECK(access(other, F_OK) != 0);
+    unlink(path);
     g_folder = -1;
 }
+
+/* A start as the client does it, with this folder's start.plist, in a process of its own. */
+static char g_start[1024];
+static void start_here(void) { setenv("EMBERKIN_CLIENT_START", g_start, 1); emberkinpatch_init(); }
+
+static void test_status(const char *root) {
+    char folder[900], file[1024], log_[1024];
+    snprintf(folder, sizeof folder, "%s/start-status", root);
+    snprintf(g_start, sizeof g_start, "%s/start.plist", folder);
+    snprintf(file, sizeof file, "%s/status.json", folder);
+    snprintf(log_, sizeof log_, "%s/client.log", folder);
+    mkdir(folder, 0700);
+    /* no orders of ours in it: somebody's folder, nothing is written */
+    put_file(file, "somebody's", 0600);
+    CHECK(ends(start_here, EXIT_START, "missing or not valid"));
+    CHECK(strstr(text_in(file), "somebody's") && access(log_, F_OK) != 0);
+    unlink(file);
+    CHECK(ends(start_here, EXIT_START, "missing or not valid"));
+    CHECK(access(file, F_OK) != 0 && access(log_, F_OK) != 0);
+    put_file(g_start, "<key>emberkin</key><string>start-2</string>", 0600);
+    CHECK(ends(start_here, EXIT_START, "missing or not valid"));
+    CHECK(access(file, F_OK) != 0 && access(log_, F_OK) != 0 && access(g_start, F_OK) == 0);
+    /* accepted, but a status.json lies there already */
+    put_file(g_start, OURS PORTS, 0600);
+    put_file(file, "somebody's", 0600);
+    CHECK(ends(start_here, EXIT_CLIENT, "this is not the Mac client"));
+    CHECK(strstr(text_in(file), "somebody's") && access(g_start, F_OK) != 0);
+    unlink(file);
+    unlink(log_);
+    put_file(g_start, OURS PORTS, 0600);
+    CHECK(ends(start_here, EXIT_CLIENT, "this is not the Mac client"));
+    CHECK(strstr(text_in(file), "failed") && access(log_, F_OK) == 0);
+}
+
+/* a local program that listens: its port */
+static uint16_t listener(void) {
+    struct sockaddr_in in = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    socklen_t n = sizeof in;
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    CHECK(bind(s, (struct sockaddr *)&in, sizeof in) == 0 && listen(s, 8) == 0 && getsockname(s, (struct sockaddr *)&in, &n) == 0);
+    return ntohs(in.sin_port);
+}
+static uint16_t g_proxy, g_second, g_stranger;          /* two of the proxy, one of another program */
 
 /* what the client does with WEB_TOKEN */
 static int decrypts_to(CFDataRef d, const char *want) {
@@ -193,14 +263,25 @@ static void test_settings(void) {
 }
 
 static void test_network(void) {
-    struct sockaddr_in in = { .sin_family = AF_INET, .sin_port = htons(1) };
-    struct sockaddr_in6 six = { .sin6_family = AF_INET6, .sin6_addr = IN6ADDR_LOOPBACK_INIT };
-    parse_host("127.0.0.1", &in.sin_addr);
+    g_ports[0] = g_proxy = listener();
+    g_ports[1] = g_second = listener();
+    g_nPorts = 2;
+    g_stranger = listener();
+    struct sockaddr_in in = { .sin_family = AF_INET, .sin_port = htons(g_proxy) };
+    struct sockaddr_in6 six = { .sin6_family = AF_INET6, .sin6_port = htons(g_proxy), .sin6_addr = IN6ADDR_LOOPBACK_INIT };
+    inet_pton(AF_INET, "127.0.0.1", &in.sin_addr);
     CHECK(!allowed((struct sockaddr *)&in));            /* not before every change is in place */
     atomic_store(&g_ready, 1);
     CHECK(allowed((struct sockaddr *)&in));
     CHECK(!allowed((struct sockaddr *)&six));
-    parse_host("192.0.2.1", &in.sin_addr);
+    CHECK(my_connect(socket(AF_INET, SOCK_STREAM, 0), (struct sockaddr *)&in, sizeof in) == 0);
+    in.sin_port = htons(g_second);
+    CHECK(my_connect(socket(AF_INET, SOCK_STREAM, 0), (struct sockaddr *)&in, sizeof in) == 0);
+    in.sin_port = htons(g_stranger);                    /* listens as well, and is none of ours */
+    CHECK(!allowed((struct sockaddr *)&in));
+    CHECK(my_connect(socket(AF_INET, SOCK_STREAM, 0), (struct sockaddr *)&in, sizeof in) == -1 && errno == ECONNREFUSED);
+    in.sin_port = htons(g_proxy);
+    inet_pton(AF_INET, "192.0.2.1", &in.sin_addr);
     CHECK(!allowed((struct sockaddr *)&in));
     CHECK(my_connect(-1, (struct sockaddr *)&in, sizeof in) == -1 && errno == ECONNREFUSED);
     CHECK(allowed_name("127.0.0.1") && allowed_name("localhost") && !allowed_name("192.0.2.1") && !allowed_name("eu.battle.net"));
@@ -346,11 +427,17 @@ static void sandboxed(void) {
         if (may("user-preference-read", foreign[i]) || may("user-preference-write", foreign[i])) _exit(6);
     if (!may("user-preference-read", IDENTIFIER) || !may("user-preference-write", IDENTIFIER) || !may("user-preference-read", "com.apple.Metal")
         || may("user-preference-write", "com.apple.Metal")) _exit(7);
-    parse_host("192.0.2.1", &in.sin_addr);
+    inet_pton(AF_INET, "192.0.2.1", &in.sin_addr);
     if (connect(socket(AF_INET, SOCK_STREAM, 0), (struct sockaddr *)&in, sizeof in) != -1 || errno != EPERM) _exit(2);
     if (sendto(socket(AF_INET, SOCK_DGRAM, 0), "x", 1, 0, (struct sockaddr *)&in, sizeof in) != -1 || errno != EPERM) _exit(3);
-    parse_host("127.0.0.1", &in.sin_addr);
-    if (connect(socket(AF_INET, SOCK_STREAM, 0), (struct sockaddr *)&in, sizeof in) == -1 && errno == EPERM) _exit(4);
+    inet_pton(AF_INET, "127.0.0.1", &in.sin_addr);
+    in.sin_port = htons(g_proxy);
+    if (connect(socket(AF_INET, SOCK_STREAM, 0), (struct sockaddr *)&in, sizeof in)) _exit(4);
+    in.sin_port = htons(g_second);
+    if (connect(socket(AF_INET, SOCK_STREAM, 0), (struct sockaddr *)&in, sizeof in)) _exit(4);
+    in.sin_port = htons(g_stranger);
+    if (connect(socket(AF_INET, SOCK_STREAM, 0), (struct sockaddr *)&in, sizeof in) != -1 || errno != EPERM) _exit(8);
+    if (sendto(socket(AF_INET, SOCK_DGRAM, 0), "x", 1, 0, (struct sockaddr *)&in, sizeof in) != -1 || errno != EPERM) _exit(9);
     struct addrinfo *r = NULL;
     if (getaddrinfo("localhost.invalid.example.com", "80", NULL, &r) == 0) _exit(5);
 }
@@ -404,6 +491,7 @@ int main(int argc, char **argv) {
     if (argc != 2) return 2;                            /* (the folder: without links on the way) */
     g_t0 = now();
     test_start_file(argv[1]);
+    test_status(argv[1]);
     test_settings();
     test_network();
     test_changes();

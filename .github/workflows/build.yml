@@ -19,7 +19,8 @@
 #                     with their libraries and OpenSSL's legacy provider, signed ad hoc
 #   proxy-macos       HermesProxy (self-contained single file, osx-arm64)
 #   client-macos      the module that starts the game's own Mac program (packaging/macos/client): its library built and
-#                     signed ad hoc, its tests run; goes into the launcher package
+#                     signed ad hoc, its tests run; goes into the launcher package. A release takes the four parts for macOS
+#                     together only, and this one only from the commit of this repository that it is built from
 # each checked with tools/check_macos_package.py: nothing outside the package and macOS itself is needed
 #
 # and the two ways to install that serve every release (they take the newest release's files, so they need one):

@@ -11,11 +11,14 @@ import ctypes
 import hashlib
 import os
 import plistlib
+import re
 import shutil
+import stat
 import struct
 import subprocess
 
-from common import BUILD, FLAVOR, IN_USE, SIGNING, UNEXPECTED, WRONG_APP, ClientError, locked, programs_in, read, sha256
+from common import (BUILD, FILES, FLAVOR, IN_USE, SIGNING, UNEXPECTED, WRONG_APP, ClientError, locked, programs_in, read, sha256,
+                    write_atomic)
 
 ORIGINAL = "World of Warcraft Classic.app"
 PROGRAM = "World of Warcraft Classic"           # in Contents/MacOS, the name stays
@@ -27,6 +30,7 @@ UUID = "f05690f7bb213b7dbf141b36ad9cd300"       # of the arm64 half of build 425
 BLIZZARD = 'anchor apple generic and certificate leaf[subject.OU] = "G847MC6JZ5"'
 RECIPE = "1"                                    # raise it when prepare() builds something else from the same files
 LEFT_OUT = ("Contents/Helpers", "Contents/_CodeSignature")
+WORK, MARK = ".emberkin-app", "made-by-emberkin"        # the folder a copy is built in, beside the original, and the file that proves it is ours
 
 MAGIC_64, FAT, ARM64 = 0xFEEDFACF, 0xCAFEBABE, 0x0100000C
 LC_SEGMENT_64, LC_UUID, LC_LOAD_DYLIB, LC_CODE_SIGNATURE = 0x19, 0x1B, 0xC, 0x1D
@@ -101,13 +105,30 @@ def unsigned(data):
     return bytes(out[:end])
 
 
-def library_problem(data):
-    """Why this is not Emberkin's library for players, or None. A build for tests leaves parts of the protection out."""
+def library_problem(data, digest):
+    """Why this is not Emberkin's library for players, or None. digest: what the release says it is (build_release.py puts it
+    beside the library; our signature on the copy would make any other file look like ours). A build for tests leaves
+    parts of the protection out."""
     try:
         whole = arm64_slice(data) == data and FOR_PLAYERS in data and FOR_TESTS not in data
     except (ClientError, struct.error):
         whole = False
-    return None if whole else "Emberkin's library for the client is damaged or a test build. Install Emberkin again."
+    if not whole:
+        return "Emberkin's library for the client is damaged or a test build. Install Emberkin again."
+    if not re.fullmatch(rb"[0-9a-f]{64}\n?", digest) or digest[:64].decode() != sha256(data):
+        return "Emberkin's library for the client is not the one of this release. Install Emberkin again."
+    return None
+
+
+def our_library(path):
+    """The library, compared with its digest."""
+    try:
+        data, digest = read(path), read(path + ".sha256")
+    except OSError:
+        raise ClientError(UNEXPECTED, "Emberkin's library for the client is missing. Install Emberkin again.", library=True) from None
+    if (problem := library_problem(data, digest)):
+        raise ClientError(UNEXPECTED, problem, library=True)
+    return data
 
 
 # ------------------------------------------------------------------ signatures
@@ -226,6 +247,44 @@ def _exchange(new, old):
     os.rename(new + "-old", new)
 
 
+def _remove(path):
+    if os.path.isdir(path) and not os.path.islink(path):
+        shutil.rmtree(path)
+    else:
+        os.unlink(path)
+
+
+def _empty(work):
+    """Deletes what lies in our work folder; the mark stays."""
+    for name in os.listdir(work):
+        if name != MARK:
+            _remove(os.path.join(work, name))
+
+
+def _work_folder(folder):
+    """Our folder to build in, empty. One that is there is emptied only when it has our mark (or nothing in it: we were
+    interrupted before the mark, or after it)."""
+    work = os.path.join(folder, WORK)
+    mark = os.path.join(work, MARK)
+    with contextlib.suppress(FileExistsError):
+        os.mkdir(work, 0o700)
+    st = os.lstat(work)
+    ours = stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and (
+        not set(os.listdir(work)) - {MARK + ".new"} or not os.path.islink(mark) and os.path.isfile(mark) and read(mark) == b"Emberkin\n")
+    if not ours:
+        raise ClientError(FILES, f"Something that is not Emberkin's lies in the place of its work folder: {WORK}.", in_the_way=work)
+    if not os.path.exists(mark):
+        write_atomic(mark, b"Emberkin\n", mark + ".new")
+    _empty(work)
+    return work
+
+
+def _is_ours(copy):
+    """Whether what lies in the place of the copy is one of our copies, whole or damaged: only that is ever replaced."""
+    st = os.lstat(copy)
+    return stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and copy_info(copy).get("CFBundleIdentifier") == IDENTIFIER
+
+
 def _build(app, new, library, made_of):
     def leave_out(folder, names):
         inside = os.path.relpath(folder, app)
@@ -258,25 +317,17 @@ def prepare(game, library, app=None):
 
 def prepare_locked(game, library, app=None):
     original, copy = paths(game, app)
-    folder = os.path.dirname(copy)
-    new = os.path.join(folder, ".emberkin-app")
-    for path in (new, new + "-old"):            # only the two names used by _build and _exchange
-        if os.path.islink(path):
-            os.unlink(path)
-        elif os.path.lexists(path):
-            shutil.rmtree(path)
-    try:
-        ours = read(library)
-    except OSError:
-        raise ClientError(UNEXPECTED, "Emberkin's library for the client is missing. Install Emberkin again.", library=True) from None
-    if (problem := library_problem(ours)):
-        raise ClientError(UNEXPECTED, problem, library=True)
+    ours = our_library(library)
     if (problem := original_problem(original)):
         raise ClientError(WRONG_APP, problem)
     if (what := difference(copy, original, ours)) is None:
         return {"changed": False, "app": copy}
     if programs_in(copy):
         raise ClientError(IN_USE, "The game is running. Close it first.")
+    if os.path.lexists(copy) and not os.path.islink(copy) and not _is_ours(copy):
+        raise ClientError(FILES, f"Something that is not Emberkin's lies in the place of its copy: {COPY}.", in_the_way=copy)
+    work = _work_folder(os.path.dirname(copy))
+    new = os.path.join(work, COPY)
     try:
         _build(original, new, ours, recipe(original, ours))
         if os.path.islink(copy):
@@ -286,5 +337,8 @@ def prepare_locked(game, library, app=None):
         else:
             os.rename(new, copy)
     finally:
-        shutil.rmtree(new, ignore_errors=True)
+        with contextlib.suppress(OSError):
+            _empty(work)
+            os.unlink(os.path.join(work, MARK))
+            os.rmdir(work)
     return {"changed": True, "app": copy, "why": what}

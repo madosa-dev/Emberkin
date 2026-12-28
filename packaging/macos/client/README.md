@@ -9,8 +9,10 @@ python3 nativeclient.py check   --game DIR                what is there and what
                                                           --files: with the list of missing
 python3 nativeclient.py missing --game DIR                the data files a Mac needs and the folder lacks
 python3 nativeclient.py add     --game DIR --from DIR     adds them, from a folder with one file each, named by its key
+python3 nativeclient.py recover --game DIR                takes back an addition that was interrupted ("recovery_wanted" in check)
 python3 nativeclient.py prepare --game DIR                builds or renews "Emberkin Classic.app" beside the original
-python3 nativeclient.py start   --game DIR --data DIR --portal 127.0.0.1:PORT [--servers 127.0.0.1:PORT] [--login FILE|-] [--wait]
+python3 nativeclient.py start   --game DIR --data DIR --portal 127.0.0.1:PORT [--proxy 127.0.0.1:PORT ...]
+                                [--servers 127.0.0.1:PORT] [--login FILE|-] [--wait]
 ```
 
 `--game` is the folder with `.build.info`. `check`, `prepare` and `start` take `--app` if the original lies elsewhere. Python
@@ -25,22 +27,33 @@ python3 nativeclient.py start   --game DIR --data DIR --portal 127.0.0.1:PORT [-
 | 10 | not a folder of this build | 17 | not ready: `prepare` or `add` first |
 | 11 | in use, or Battle.net is running (`programs`) | 18 | not a Mac with Apple silicon |
 | 12 | not enough free space (`needed`) | 19 | the client did not start (`client_code`: 71 start file, 72 wrong |
-| 13 | game data damaged or unknown, or the disk has | | client, 73 a place in its data, 74 in its code could not be |
-| | no hard links (`no_links`) | | changed safely, 75 not decrypted, 76 no sandbox) |
-| 14 | files absent or damaged (`absent`, `wrong`) | | |
+| 13 | game data damaged or unknown, the disk has no | | client, 73 a place in its data, 74 in its code could not be |
+| | hard links (`no_links`), or a link lies in the way (`link`) | | changed safely, 75 not decrypted, 76 no sandbox) |
+| 14 | files absent or damaged (`absent`, `wrong`), or something | | |
+| | that is not ours lies in our place (`in_the_way`) | | |
 
 **`missing`** lists `key`, `size`, `path` (`data/xx/yy/...` below the build's `cdn_path`), and for files in an archive `archive`
 and `offset`: the range is `offset` to `offset + size - 1`. `add` checks every file against its key before it changes anything.
 If the client was started too early it asks for a repair (`repair_wanted`); `add` then checks all data (about 20 s) and settles it.
 `check` and `start` also name a cut off archive or a file that lies in the free space of its archive (`data_problem`).
+An addition that was interrupted, or indexes and a table of free space that disagree, are `recovery_wanted`: the folder is not
+ready, whatever else it says. `recover`, `add` and `start` settle that first, under the lock and only while nobody uses the
+folder. A table that names newer indexes than there are is refused, not repaired.
 `add` needs a disk with hard links: APFS has them, exFAT and most network drives do not.
+
+**Links:** the game folder may be reached through a symbolic link, but in it none may lie where something is written: `Data`,
+`_classic_era_`, `WTF`, the folder of the logo and so on. Behind it could be another installation, which our lock does not
+cover. Every command that writes refuses that before anything else (code 13, `link`). A link in `Interface/AddOns` is fine.
 
 **The copy** is compared at every start with the player's original and Emberkin's own library, file by file, and with its
 signature; whatever differs, it is built anew. What the copy says about itself does not count. A library built for tests
-(`CFLAGS` for `build.sh`) says so in the file and is refused.
+(`CFLAGS` for `build.sh`) says so in the file and is refused, and so is one that does not have the digest beside it
+(`emberkinpatch.dylib.sha256`): our signature on the copy would make any file look like ours. The copy is built in
+`_classic_era_/.emberkin-app`, which has a mark; a folder of that name without it, or something in the place of the copy that
+is not one of ours, is never deleted.
 
-**`start`** writes the portal into `Config.wtf` and the servers into `.build.info` (the original stays as
-`.build.info.emberkin-original`), then answers as soon as the client is changed in memory and may connect, with its `pid`.
+**`start`** writes the portal into `Config.wtf` and the servers into `.build.info`, there in the row of our product and build only:
+the rows of other games stay as they are, byte for byte. The original stays as `.build.info.emberkin-original`, written once. It then answers as soon as the client is changed in memory and may connect, with its `pid`.
 Its files are in `DATA/native-client/<one folder per game folder>`: `home` and `tmp` for the client, and one folder `start-...`
 for each start (the last five stay), where `client.log` says what the library did.
 
@@ -56,13 +69,14 @@ The library gives it to the client once, in memory, in the form Battle.net would
   The voice chat helper is left out.
 - `emberkinpatch.c` is that library; its first comment says what it changes and in which order. If one place is not found exactly
   once, or anything about the change fails, the client ends before it can connect. Battle.net's settings (`net.battle`) and folders do not exist for the client,
-  and it reaches no address but those of `--portal` and `--servers`.
-- The library also closes macOS's sandbox around the client, before its first line of code: network only on this computer, no
+  and it reaches no address but those of `--portal`, `--proxy` and `--servers`: another program on this computer is as closed
+  to it as the internet.
+- The library also closes macOS's sandbox around the client, before its first line of code: network only to these ports on this computer, no
   settings and settings files but its own and macOS's, no folder of Battle.net's, no microphone, camera or browser. macOS
   calls the function (`sandbox_init`) out of date since 10.8 but browsers rely on it. Should a new macOS refuse the profile, the
   client ends with code 76 rather than run without it. What is refused is in macOS's log:
   `log show --last 5m --predicate 'sender == "Sandbox" AND eventMessage CONTAINS "World of Warcraf"'`.
-- `build.sh` builds `emberkinpatch.dylib` (needs Apple's command line tools; for releases only, players get the file).
+- `build.sh` builds `emberkinpatch.dylib` and its `.sha256` (needs Apple's command line tools; for releases only, players get the file).
 - `python3 -m unittest discover -s tests` runs the tests, on Linux too.
 
 Derived from Classic-Launcher (`LICENSE-Classic-Launcher.txt`) and the Arctium Launcher (`LICENSE-Arctium.txt`), both MIT.

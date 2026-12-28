@@ -4,6 +4,7 @@
   nativeclient.py check   --game DIR                    what is there and what is not
   nativeclient.py missing --game DIR                    the data files a Mac needs and the folder lacks
   nativeclient.py add     --game DIR --from DIR         puts those files into the game data
+  nativeclient.py recover --game DIR                    takes back an addition that was interrupted (add and start do it too)
   nativeclient.py prepare --game DIR                    builds or renews Emberkin's copy of the client
   nativeclient.py start   --game DIR --data DIR ...     starts it, with --login FILE (or -) into the player's account
 
@@ -27,7 +28,7 @@ import time
 import app
 import storage
 from common import (BUILD, FILES, FLAVOR, IN_USE, NOT_READY, NOT_STARTED, WRONG_MAC, ClientError, locked, own_folder, programs_in, read,
-                    refuse_if_used, write_atomic)
+                    refuse_if_used, refuse_links, write_atomic)
 
 NOBODY = "127.0.0.1:9"              # the client's version and CDN requests: no program answers there
 KEEP = 5                            # folders of the last starts, for their logs
@@ -56,12 +57,15 @@ def check(args):
     gone, repair, damage = storage.missing(args.game, data), storage.repair_wanted(data), storage.data_problem(data)
     original, copy = app.paths(args.game, args.app)
     problem = app.original_problem(original)
-    ours = read(args.library) if os.path.exists(args.library) else b""
-    up_to_date = problem is None and app.library_problem(ours) is None and app.difference(copy, original, ours) is None
+    recovery = storage.recovery_wanted(data)
+    try:
+        up_to_date = problem is None and app.difference(copy, original, app.our_library(args.library)) is None
+    except ClientError:
+        up_to_date = False
     state = "ready" if up_to_date else "old" if os.path.lexists(copy) else "none"
     size = sum(f["size"] for f in gone)
-    return {"ready": state == "ready" and not gone and not repair and not damage, "build": row["Version"], "original": original, "original_problem": problem,
-            "copy": copy, "copy_state": state, "missing": len(gone), "missing_bytes": size, "repair_wanted": repair, "data_problem": damage,
+    return {"ready": state == "ready" and not gone and not repair and not damage and not recovery, "build": row["Version"], "original": original, "original_problem": problem,
+            "copy": copy, "copy_state": state, "missing": len(gone), "missing_bytes": size, "repair_wanted": repair, "data_problem": damage, "recovery_wanted": recovery,
             "free_bytes": shutil.disk_usage(args.game).free, "used_by": programs_in(args.game), **({"files": gone} if args.files else {})}
 
 
@@ -73,6 +77,13 @@ def missing(args):
 
 def add(args):
     return storage.add(args.game, args.source)
+
+
+def recover(args):
+    storage.game_row(args.game)
+    with locked(args.game):
+        refuse_if_used(args.game)
+        return {"recovered": storage.settle(storage.Storage(args.game))}
 
 
 def prepare(args):
@@ -98,6 +109,7 @@ def login_text(source):
 
 def set_portal(game, portal):
     """The server's address in the game's own settings (WTF/Config.wtf), every other line stays."""
+    refuse_links(game)
     path = os.path.join(game, FLAVOR, "WTF", "Config.wtf")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     old = read(path) if os.path.exists(path) else b""
@@ -158,6 +170,9 @@ def _start_locked(args):
     if programs_in(copy[1]):
         raise ClientError(IN_USE, "The game is running already.")
     data = storage.Storage(game)
+    if storage.recovery_wanted(data):       # (first of all: until then the tables may look complete and are not)
+        refuse_if_used(game)
+        storage.settle(data)
     if (problem := storage.data_problem(data)):
         raise ClientError(NOT_READY, problem, data_problem=problem)
     if (gone := storage.missing(game, data)):
@@ -171,7 +186,7 @@ def _start_locked(args):
 
     status, log, handover = (os.path.join(folder, n) for n in ("status.json", "client.log", "start.plist"))
     orders = {"emberkin": "start-1", "servers": args.servers,
-              "hosts": sorted({args.portal.split(":")[0], args.servers.split(":")[0]}), "options": {}}
+              "ports": sorted({int(a.split(":")[1]) for a in (args.portal, *args.proxy, args.servers) if a != NOBODY}), "options": {}}
     arguments = []
     if args.login:
         orders["options"] = {"WEB_TOKEN": login_text(args.login), "GAME_ACCOUNT": "WoW1"}
@@ -233,10 +248,13 @@ def main(argv=None):
     command(missing, "list of the missing data files", client=False)
     command(add, "adds the missing data files", client=False).add_argument("--from", dest="source", required=True,
                                                                            help="folder with one file for each, named by its key")
+    command(recover, "takes back an interrupted addition", client=False)
     command(prepare, "builds Emberkin's copy of the client")
     p = command(start, "starts the client")
     p.add_argument("--data", required=True, help="Emberkin's data folder")
     p.add_argument("--portal", type=address, required=True, help="the proxy, e.g. 127.0.0.1:1119")
+    p.add_argument("--proxy", metavar="ADDRESS", type=address, action="append", default=[],
+                   help="another address of the proxy (login page, realm, world), once for each: the client reaches no other")
     p.add_argument("--servers", type=address, default=NOBODY, help="for the client's version and CDN requests (default: nobody)")
     p.add_argument("--login", metavar="FILE", help="file with the login text (0600), - for the standard input")
     p.add_argument("--timeout", type=float, default=90, help="seconds until the client must be ready")
