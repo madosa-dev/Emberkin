@@ -216,9 +216,17 @@ class Add(Case):
         st.add(self.game.folder, self.source)
         self.whole()
 
+    def test_an_archive_created_during_add_is_never_replaced_or_removed(self):
+        def other(name):
+            if name == "note written":
+                self.game.write("Data/data/data.001", b"another program")
+
+        self.refused(common.STORAGE, st.add, self.game.folder, self.source, other)
+        self.assertEqual(self.game.state()["Data/data/data.001"], b"another program")
+
     def test_errors_take_everything_back(self):
         start = self.game.state()
-        for function, times in (("replace", 20), ("rename", 17)):
+        for function, times in (("replace", 20), ("link", 17)):
             real = getattr(os, function)
             for n in range(1, times + 1):
                 count = [0]

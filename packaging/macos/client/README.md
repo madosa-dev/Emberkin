@@ -13,7 +13,7 @@ python3 nativeclient.py start   --game DIR --data DIR --portal 127.0.0.1:PORT [-
 ```
 
 `--game` is the folder with `.build.info`. `check`, `prepare` and `start` take `--app` if the original lies elsewhere. Python
-3.9 or newer, nothing else to install. Every command can be repeated and interrupted at any time.
+3.9 or newer. Adding files requires a volume with hard links (such as APFS). Every command can be repeated and interrupted at any time.
 
 **Answer:** one line of JSON and the exit code: `{"ok": true, ...}` with 0, else `{"ok": false, "code": N, "message": ...}`.
 

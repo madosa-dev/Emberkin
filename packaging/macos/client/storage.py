@@ -457,14 +457,22 @@ def _check_rollback(storage, note):
         if f"{b:02x}{version + 1:08x}.idx" not in note["indexes"] or storage.index[b][0] not in (version, version + 1):
             raise bad
     archive = os.path.join(storage.folder, f"data.{segment:03d}")
-    if os.path.lexists(archive):
-        digest = hashlib.sha256()
-        with open(archive, "rb") as f:
-            while chunk := f.read(1024 * 1024):
-                digest.update(chunk)
-        if digest.hexdigest() != note.get("archive"):
-            raise bad
+    if not os.path.lexists(archive):
+        return before, None
+    if not os.path.samefile(archive, _spare(storage, "archive.new")):
+        raise bad
+    digest = hashlib.sha256()
+    with open(archive, "rb") as f:
+        while chunk := f.read(1024 * 1024):
+            digest.update(chunk)
+    if digest.hexdigest() != note.get("archive"):
+        raise bad
     return before, archive
+
+
+def _drop_staging(storage):
+    _drop(*(_spare(storage, n) for n in ("shmem.old", "shmem.new", "archive.new", "index.new", "note.new",
+                                         *(f"index.{b:02x}" for b in range(BUCKETS)))))
 
 
 def recover(storage):
@@ -478,25 +486,27 @@ def recover(storage):
         storage.load()              # (what is there now)
         shmem = os.path.join(storage.folder, "shmem")
         now = sha256(read(shmem)) if os.path.exists(shmem) else None
-        if len(note["indexes"]) != BUCKETS or any(not re.fullmatch(r"0[0-9a-f]{9}\.idx", n) for n in note["indexes"]):
-            raise ClientError(STORAGE, "The interrupted addition has an invalid list of indexes.")
+        if "previous" not in note or "archive" not in note or len(note["indexes"]) != BUCKETS or any(
+                not re.fullmatch(r"0[0-9a-f]{9}\.idx", n) for n in note["indexes"]):
+            raise ClientError(STORAGE, "The interrupted addition has an unknown or incomplete journal.")
         ours = {name: os.path.join(storage.folder, name) for name in note["indexes"]}
         there = {name for name, path in ours.items() if os.path.exists(path)}
         newest = {os.path.basename(path) for _, path in storage.index.values()}
-        untouched = now in (note["before"], note["reserved"]) and all(sha256(read(ours[n])) == note["indexes"][n] for n in there) \
-            and there <= newest
+        untouched = now in (note["before"], note["reserved"]) and there <= newest and all(
+            os.path.samefile(ours[n], _spare(storage, "index." + n[:2])) and sha256(read(ours[n])) == note["indexes"][n]
+            for n in there)
         if untouched:               # (indexes first: none may name an archive that is gone)
             before, archive = _check_rollback(storage, note)
             _drop(*(ours[n] for n in there))
             sync_folder(storage.folder)
             if now != note["before"]:
                 write_atomic(shmem, before, _spare(storage, "shmem.new"))
-            _drop(archive)
-            sync_folder(storage.folder)
+            if archive:
+                _drop(archive)
+                sync_folder(storage.folder)
         _drop(_note(storage))
         sync_folder(storage.data)
-    _drop(*(_spare(storage, n) for n in ("shmem.old", "shmem.new", "archive.new", "index.new", "note.new",
-                                         *(f"index.{b:02x}" for b in range(BUCKETS)))))
+    _drop_staging(storage)
     if note:
         storage.load()
     return bool(note)
@@ -611,7 +621,9 @@ def write_files(storage, files, step=lambda name: None):
     write_atomic(_note(storage), json.dumps(note).encode(), _spare(storage, "note.new"))
     step("note written")
     archive = os.path.join(storage.folder, f"data.{segment:03d}")
-    os.rename(_spare(storage, "archive.new"), archive)
+    # Linking never replaces a file created since the scan. Keep the staging names until the
+    # journal is retired so recovery can tell our files from identical ones owned by another run.
+    os.link(_spare(storage, "archive.new"), archive)
     sync_folder(storage.folder)
     step("archive in place")
     write_atomic(shmem_path, reserved, _spare(storage, "shmem.new"))
@@ -620,7 +632,7 @@ def write_files(storage, files, step=lambda name: None):
         write_atomic(_spare(storage, "index." + name[:2]), data, _spare(storage, "index.new"), 0o644)
     step("indexes written")
     for name in indexes:
-        os.rename(_spare(storage, "index." + name[:2]), os.path.join(storage.folder, name))
+        os.link(_spare(storage, "index." + name[:2]), os.path.join(storage.folder, name))
         step("index " + name[:2])
     sync_folder(storage.folder)
     storage.load()
@@ -630,7 +642,7 @@ def write_files(storage, files, step=lambda name: None):
     step("shmem written")
     _drop(_note(storage))
     sync_folder(storage.data)
-    _drop(_spare(storage, "shmem.old"))
+    _drop_staging(storage)
 
 
 def add(game, source, step=lambda name: None):
