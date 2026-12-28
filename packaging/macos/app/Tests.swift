@@ -49,11 +49,11 @@ import CryptoKit
         }
         precondition(!fm.fileExists(atPath: root.appendingPathComponent("escape").path))
         print("PASS unsafe paths, links, types, permissions and collisions")
-        let setup = Bootstrap(home:home,source:root,key:key) { _,_ in }
+        let setup = Bootstrap(home:home,source:.github,key:key) { _,_ in }
         try raw.write(to:root.appendingPathComponent("manifest.json"))
         try sig.write(to:root.appendingPathComponent("manifest.json.sig"))
         do {
-            try await setup.install { name,_ in
+            try await setup.install { _,name,_ in
                 if name == "launcher.tar.gz" { throw CancellationError() }
                 return root.appendingPathComponent(name)
             }
@@ -62,16 +62,16 @@ import CryptoKit
         precondition(!fm.fileExists(atPath:home.path))
         // Simulate hard termination after extracting just the runtime.
         try fm.createDirectory(at:setup.stage.appendingPathComponent("install/runtime"),withIntermediateDirectories:true)
-        try await setup.install { name,_ in root.appendingPathComponent(name) }
+        try await setup.install { _,name,_ in root.appendingPathComponent(name) }
         precondition(setup.ready(home))
-        try await setup.install { _,_ in fatalError("offline start made a request") }
+        try await setup.install { _,_,_ in fatalError("offline start made a request") }
         let receipt = try Data(contentsOf:home.appendingPathComponent("run/installed.json"))
         let json = try JSONSerialization.jsonObject(with:receipt) as! [String:Any]
         let hashes = json["components"] as! [String:String]
         precondition(hashes.count == 2 && hashes["launcher"] != nil && hashes["runtime"] != nil)
         try fm.removeItem(at:home.appendingPathComponent(Bootstrap.script))
         do {
-            try await setup.install { _,_ in fatalError("replaced existing data") }
+            try await setup.install { _,_,_ in fatalError("replaced existing data") }
             fatalError("damaged installation accepted")
         } catch Failure.folder {}
         print("PASS interruption, recovery, offline start, two receipts and preservation of existing data")
@@ -84,7 +84,94 @@ import CryptoKit
         precondition(!h.external(URL(string:"https://example.org/?q="+h.token)!))
         precondition(h.external(URL(string:"https://example.org/")!))
         print("PASS exact local origin and external links")
+        try await betas(root, privateKey)
         try await services(root)
+    }
+
+    static func betas(_ root: URL, _ privateKey: Curve25519.Signing.PrivateKey) async throws {
+        let order = ["2026.12.16","0.9.6","v0.12.0-beta.2","v0.12.0-beta.11","v0.12.0","v0.12.1","0.14.0-beta.1","0.14.0","1.0.0-beta.1"]
+        for (low, high) in zip(order, order.dropFirst()) {
+            precondition(Listing.order(low)!.lexicographicallyPrecedes(Listing.order(high)!))
+        }
+        for tag in ["", "v1.0", "1.0.0-rc.1", "1.0.0-beta", "1.0.0-beta.1/../../x", "../1.0.0", "1.0.0 ", "1.0.0\n", "vv1.0.0",
+                    "1.0.0?x", "1.0.0%2f", "2026.12.16.2", "99999999999999999999.0.0"] { precondition(Listing.order(tag) == nil) }
+        func listed(_ items: [(String, Bool, String)]) throws -> Data {
+            try JSONSerialization.data(withJSONObject:items.map { ["tag_name":$0.0, "draft":$0.1, "assets":[["name":$0.2]]] as [String:Any] })
+        }
+        let newest = try Listing.newest(listed([("v1.1.0-beta.9",false,"manifest.json"), ("v1.1.0-beta.10",false,"manifest.json"),
+            ("v1.0.0",false,"manifest.json"), ("v3.0.0",true,"manifest.json"), ("v2.0.0",false,"other"), ("nightly",false,"manifest.json")]))
+        precondition(newest == "v1.1.0-beta.10")
+        let none = try Listing.newest(Data("[]".utf8))
+        precondition(none == nil)
+        reject(.manifest) { _ = try Listing.newest(Data("{\"message\":\"rate limit\"}".utf8)) }
+        precondition(Feed.github.address(.tag("v1.1.0-beta.10"), "launcher.tar.gz").absoluteString ==
+            "https://github.com/madosa-dev/Emberkin/releases/download/v1.1.0-beta.10/launcher.tar.gz")
+        print("PASS release order, tags and addresses")
+
+        let fm = FileManager.default, home = root.appendingPathComponent("World C")
+        func release(_ version: String, mac: Bool) throws {
+            var parts = [String:[String:Any]]()
+            for name in ["launcher"] + (mac ? ["runtime-macos","server-macos","proxy-macos"] : []) {
+                let file = name + (name == "launcher" ? ".tar.gz" : "-arm64.tar.gz")
+                let bytes = (try? Data(contentsOf:root.appendingPathComponent(file))) ?? Data([1])
+                parts[name] = ["file":file, "size":bytes.count, "sha256":Data(SHA256.hash(data:bytes)).hex, "platform":"macos-arm64", "macos":"26.0"]
+            }
+            let raw = try JSONSerialization.data(withJSONObject:["version":version, "components":parts])
+            let dir = root.appendingPathComponent("feed")
+            try fm.createDirectory(at:dir, withIntermediateDirectories:true)
+            try raw.write(to:dir.appendingPathComponent(version+".json"))
+            try Data(try privateKey.signature(for:raw).hex.utf8).write(to:dir.appendingPathComponent(version+".json.sig"))
+        }
+        try release("1.0.0", mac:false)
+        try release("1.1.0-beta.1", mac:true)
+        try release("1.1.0", mac:true)
+        // Returns what was asked for. Files land in the stage by their own names, as the real download puts them.
+        func install(stable: String, tag: String, manifest: String, list: Data? = nil) async throws -> [String] {
+            var asked = [String]()
+            let setup = Bootstrap(home:home, source:.github, key:privateKey.publicKey.rawRepresentation) { _,_ in }
+            try await setup.install { place, name, _ in
+                var from = root.appendingPathComponent(name)
+                switch place {
+                case .list:
+                    asked.append("list")
+                    guard let list else { throw Failure.network }
+                    let to = setup.stage.appendingPathComponent(name)
+                    try list.write(to:to, options:.withoutOverwriting)
+                    return to
+                case .stable:
+                    asked.append(name)
+                    if name.hasPrefix("manifest") { from = root.appendingPathComponent("feed/" + name.replacingOccurrences(of:"manifest", with:stable)) }
+                case .tag(let t):
+                    asked.append(t + "/" + name)
+                    precondition(t == tag)
+                    if name.hasPrefix("manifest") { from = root.appendingPathComponent("feed/" + name.replacingOccurrences(of:"manifest", with:manifest)) }
+                }
+                let to = setup.stage.appendingPathComponent(name)
+                try fm.copyItem(at:from, to:to)
+                return to
+            }
+            return asked
+        }
+        func refused(_ reason: Failure, _ stable: String, _ manifest: String, _ list: Data?) async throws {
+            do { _ = try await install(stable:stable, tag:"v1.1.0-beta.1", manifest:manifest, list:list); fatalError("installed") }
+            catch let error as Failure { precondition(error == reason) }
+            precondition(!fm.fileExists(atPath:home.path) && !fm.fileExists(atPath:root.appendingPathComponent(".emberkin-bootstrap-v1").path))
+        }
+        let list = try listed([("v1.0.0",false,"manifest.json"), ("v1.1.0-beta.1",false,"manifest.json")])
+        try await refused(.network, "1.0.0", "1.1.0-beta.1", nil)
+        try await refused(.manifest, "1.0.0", "1.1.0", list)       // signed, but not what the tag says
+        try await refused(.noMac, "1.0.0", "1.0.0", list)
+        try await refused(.noMac, "1.0.0", "1.0.0", Data("[]".utf8))
+        let channel = home.appendingPathComponent("launcher.json")
+        let beta = try await install(stable:"1.0.0", tag:"v1.1.0-beta.1", manifest:"1.1.0-beta.1", list:list)
+        precondition(beta == ["manifest.json","manifest.json.sig","list"] + ["manifest.json","manifest.json.sig",
+            "runtime-macos-arm64.tar.gz","launcher.tar.gz"].map { "v1.1.0-beta.1/" + $0 })
+        let written = try JSONSerialization.jsonObject(with:Data(contentsOf:channel)) as? [String:[String:String]]
+        precondition(written == ["updates":["channel":"beta"]])
+        try fm.removeItem(at:home)
+        let stable = try await install(stable:"1.1.0", tag:"", manifest:"")
+        precondition(!stable.contains("list") && !fm.fileExists(atPath:channel.path))
+        print("PASS beta only when the stable release has no Mac edition, its channel, wrong tags and an unreachable list")
     }
 
     static func services(_ root: URL) async throws {

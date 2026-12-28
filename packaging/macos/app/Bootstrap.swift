@@ -59,6 +59,7 @@ struct Manifest: Decodable {
     }
     let version: String
     let components: [String: Part]
+    var beta: Bool { version.contains("-beta.") }
 
     static func check(_ raw: Data, _ signature: Data, key: Data) throws -> Manifest {
         guard let text = String(data: signature, encoding: .utf8),
@@ -84,6 +85,48 @@ struct Manifest: Decodable {
     }
 }
 
+// Every release and pre-release, as the GitHub API lists them.
+struct Listing: Decodable {
+    struct Asset: Decodable { let name: String }
+    let tag_name: String
+    let draft: Bool
+    let assets: [Asset]
+
+    // Same order as updater.py: a beta comes before its release, dates of December 2026 before everything.
+    // Tags of any other form are no releases, and nothing else ever becomes part of an address.
+    static func order(_ tag: String) -> [Int]? {
+        guard let m = tag.wholeMatch(of: /v?([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})(?:-beta\.([0-9]{1,9}))?/),
+              let major = Int(m.1), let minor = Int(m.2), let patch = Int(m.3) else { return nil }
+        let beta = m.4.flatMap { Int($0) }
+        return [major >= 2000 ? 0 : 1, major, minor, patch, beta == nil ? 1 : 0, beta ?? 0]
+    }
+
+    static func newest(_ raw: Data) throws -> String? {
+        guard let all = try? JSONDecoder().decode([Self].self, from: raw) else { throw Failure.manifest }
+        return all.filter { !$0.draft && $0.assets.contains { $0.name == "manifest.json" } }
+            .compactMap { item in order(item.tag_name).map { (item.tag_name, $0) } }
+            .max { $0.1.lexicographicallyPrecedes($1.1) }?.0
+    }
+}
+
+// Where a file comes from: the newest stable release, the list of all of them, or the release with a tag.
+enum Place { case stable, list, tag(String) }
+
+struct Feed {
+    let stable, list, tags: URL
+    static let github = Feed(stable: URL(string: "https://github.com/madosa-dev/Emberkin/releases/latest/download/")!,
+                             list: URL(string: "https://api.github.com/repos/madosa-dev/Emberkin/releases?per_page=50")!,
+                             tags: URL(string: "https://github.com/madosa-dev/Emberkin/releases/download/")!)
+
+    func address(_ place: Place, _ name: String) -> URL {
+        switch place {
+        case .stable: return stable.appendingPathComponent(name)
+        case .list: return list
+        case .tag(let tag): return tags.appendingPathComponent(tag).appendingPathComponent(name)
+        }
+    }
+}
+
 private final class DownloadLimit: NSObject, URLSessionDownloadDelegate {
     let bytes: Int
     init(_ bytes: Int) { self.bytes = bytes }
@@ -100,7 +143,7 @@ struct Bootstrap {
     static let python = "runtime/python/bin/python3"
     static let script = "app/contrib/eternity-admin/eternity_admin.py"
     let home: URL
-    let source: URL
+    let source: Feed
     let key: Data
     let fm = FileManager.default
     let progress: @Sendable (String, Double) -> Void
@@ -113,18 +156,19 @@ struct Bootstrap {
         fm.isReadableFile(atPath: base.appendingPathComponent("run/installed.json").path)
     }
 
-    typealias Fetch = (String, Int) async throws -> URL
+    typealias Fetch = (Place, String, Int) async throws -> URL
 
     func run() async throws {
         guard home.appendingPathComponent("mysql/run/mysqld.sock").path.utf8.count <= 103 else { throw Failure.folder }
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
-        try await install { name, limit in
+        try await install { place, name, limit in
             do {
-                let (tmp, response) = try await session.download(from: source.appendingPathComponent(name), delegate: DownloadLimit(limit))
+                let address = source.address(place, name)
+                let (tmp, response) = try await session.download(from: address, delegate: DownloadLimit(limit))
                 defer { try? fm.removeItem(at: tmp) }
                 guard (response as? HTTPURLResponse)?.statusCode == 200,
-                      response.url?.scheme == source.scheme else { throw Failure.network }
+                      response.url?.scheme == address.scheme else { throw Failure.network }
                 let url = stage.appendingPathComponent(name)
                 try fm.moveItem(at: tmp, to: url)
                 return url
@@ -152,7 +196,7 @@ struct Bootstrap {
                   info[.ownerAccountID] as? UInt32 == getuid(),
                   info[.posixPermissions] as? Int == 0o700 else { throw Failure.folder }
             let previous = try fm.contentsOfDirectory(atPath: stage.path)
-            let owned = ["install","manifest.json","manifest.json.sig","runtime-macos-arm64.tar.gz","launcher.tar.gz"]
+            let owned = ["install","releases.json","manifest.json","manifest.json.sig","runtime-macos-arm64.tar.gz","launcher.tar.gz"]
             guard previous.allSatisfy(owned.contains) else { throw Failure.folder }
             try fm.removeItem(at: stage)
         }
@@ -161,15 +205,29 @@ struct Bootstrap {
         guard let free = try stage.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
               free >= 3_000_000_000 else { throw Failure.space }
         progress(tr("Checking the release…", "Release wird geprüft …"), 0.1)
-        func checked(_ name: String, limit: Int) async throws -> URL {
-            let url = try await fetch(name, limit)
+        func checked(_ place: Place, _ name: String, limit: Int) async throws -> URL {
+            let url = try await fetch(place, name, limit)
             guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
                   size <= limit else { throw Failure.hash }
             return url
         }
-        let raw = try Data(contentsOf: await checked("manifest.json", limit: 4194304))
-        let signature = try Data(contentsOf: await checked("manifest.json.sig", limit: 512))
-        let release = try Manifest.check(raw, signature, key: key)
+        func manifest(_ place: Place) async throws -> Manifest {
+            for name in ["manifest.json", "manifest.json.sig"] { try? fm.removeItem(at: stage.appendingPathComponent(name)) }
+            let raw = try Data(contentsOf: await checked(place, "manifest.json", limit: 4194304))
+            let signature = try Data(contentsOf: await checked(place, "manifest.json.sig", limit: 512))
+            return try Manifest.check(raw, signature, key: key)
+        }
+        var place = Place.stable
+        let release: Manifest
+        do { release = try await manifest(place) } catch Failure.noMac {
+            // The Mac edition may so far exist as a beta only.
+            let list = try Data(contentsOf: await checked(.list, "releases.json", limit: 16 << 20))
+            guard let tag = try Listing.newest(list) else { throw Failure.noMac }
+            place = .tag(tag)
+            release = try await manifest(place)
+            // An older signed manifest under a new tag would be a way back to old gaps.
+            guard Listing.order(release.version) == Listing.order(tag) else { throw Failure.manifest }
+        }
         let base = stage.appendingPathComponent("install")
         let run = base.appendingPathComponent("run")
         try fm.createDirectory(at: run, withIntermediateDirectories: true)
@@ -177,7 +235,7 @@ struct Bootstrap {
         for (name, folder, fraction) in [("runtime-macos","runtime",0.25), ("launcher","app",0.65)] {
             let part = release.components[name]!
             progress(folder == "runtime" ? tr("Downloading the runtime…", "Laufzeit wird geladen …") : tr("Downloading the launcher…", "Launcher wird geladen …"), fraction)
-            let url = try await checked(part.file, limit: part.size)
+            let url = try await checked(place, part.file, limit: part.size)
             try part.verify(url)
             progress(tr("Unpacking verified files…", "Geprüfte Dateien werden entpackt …"), fraction + 0.15)
             try Archive.extract(url, to: base.appendingPathComponent(folder))
@@ -185,11 +243,21 @@ struct Bootstrap {
         }
         let state: [String:Any] = ["version":release.version, "first_version":release.version, "components":hashes]
         try JSONSerialization.data(withJSONObject: state).write(to: run.appendingPathComponent("installed.json"))
+        var config = [String:Any]()
         #if DEVELOPMENT
         if let file = ProcessInfo.processInfo.environment["TEST_CONFIG"] {
-            try fm.copyItem(atPath: file, toPath: base.appendingPathComponent("launcher.json").path)
+            config = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: file))) as? [String:Any] ?? [:]
         }
         #endif
+        if release.beta {
+            // Setup in the launcher fetches the rest. On the stable channel it would find no Mac server.
+            var updates = config["updates"] as? [String:Any] ?? [:]
+            updates["channel"] = "beta"
+            config["updates"] = updates
+        }
+        if !config.isEmpty {
+            try JSONSerialization.data(withJSONObject: config).write(to: base.appendingPathComponent("launcher.json"))
+        }
         guard ready(base), chmod(base.path, 0o700) == 0 else { throw Failure.archive }
         // One rename commits both packages and the receipt. An existing
         // non-empty directory can never be replaced by this operation.

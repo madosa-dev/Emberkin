@@ -151,12 +151,12 @@ import WebKit
                 guard lock >= 0 else { throw Failure.folder }
                 #if DEVELOPMENT
                 guard let pub = ProcessInfo.processInfo.environment["TEST_PUBLIC_KEY"], let key = Data(hex:pub),
-                      let address = ProcessInfo.processInfo.environment["TEST_SOURCE"], let source = URL(string:address),
-                      source.host == "127.0.0.1" else { throw Failure.manifest }
+                      let address = ProcessInfo.processInfo.environment["TEST_SOURCE"], let local = URL(string:address),
+                      local.host == "127.0.0.1" else { throw Failure.manifest }
+                let source = Feed(stable:local, list:local.appendingPathComponent("releases.json"), tags:local)
                 #else
                 let key = Data(hex:"756329fd7857e7f7591cd1013c7791701239af980c75370a4a268f76c6926196")!
-                let source = URL(string:"https://github.com/madosa-dev/Emberkin/releases/latest/download/")!
-
+                let source = Feed.github
                 #endif
                 let setup = Bootstrap(home:home, source:source, key:key) { [weak self] text, amount in
                     Task { @MainActor in self?.welcome.progress(text, amount) }

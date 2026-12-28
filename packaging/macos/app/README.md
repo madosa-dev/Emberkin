@@ -14,9 +14,13 @@ and the system libarchive. It needs no system Python.
 
 Publish the companion EternityCore change before offering the app. It adds
 a challenge response to the Mac service, serializes startup, and keeps the bound
-address when configuration changes. The app expects the stable GitHub release
-of madosa-dev/Emberkin, the exact signed manifest bytes and a detached hex
-Ed25519 signature. Keep the public key in sync with updater.py. The app requires
+address when configuration changes. The app takes the newest stable GitHub
+release of madosa-dev/Emberkin. If its manifest verifies but has no complete
+Mac edition, it takes the highest version among all published releases and
+pre-releases with a manifest.json, ordered as in updater.py. That manifest's
+version must match the tag. A beta installation gets the beta channel in its
+launcher.json, so that setup finds the other Mac packages. Every manifest needs
+its exact signed bytes and a detached hex Ed25519 signature. Keep the public key in sync with updater.py. The app requires
 all three macos-arm64 entries and checks the minimum version in the server's
 `macos` field and any higher component requirement. Only runtime and launcher
 are bootstrapped. Setup owns the other packages and database.
@@ -34,7 +38,8 @@ needs no release request from the native app. The page can check for updates.
 
 `./build.sh development` makes a separate app under `build/dev`. Run its
 executable with TEST_HOME set to an absolute, disposable path, TEST_SOURCE
-to a loopback HTTP directory at 127.0.0.1, and TEST_PUBLIC_KEY to the hex
+to a loopback HTTP directory at 127.0.0.1 (its files are the stable release,
+releases.json is the list, `<tag>/` holds the others), and TEST_PUBLIC_KEY to the hex
 public half of a temporary key. TEST_CONFIG optionally names a launcher.json
 fixture copied into a fresh installation. Set its updates.dir to a local
 directory of versioned signed releases. Use the same test public key in the
