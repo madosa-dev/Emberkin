@@ -49,3 +49,26 @@ of the distribution build. Never distribute the development app.
 
 Quit normally before replacing the entire app by hand. Keep player data
 outside the signed bundle. There is no native self-updater or login item.
+
+## Logout, restart and shutdown
+
+macOS sends the app a quit event that names the reason, and waits for the
+answer. The app then has the service stop the world and the database first,
+even with somebody in the world, and asks nothing. The logout goes on only
+when the service answers that both have ended (`"session": "ended"`), or when
+no service, world or database is there. When saving takes longer than the
+service waits (40 s, answer `"session": "saving"`), when an update or similar
+runs, or when no clear answer comes, the app calls the logout off and says why.
+The world goes on saving, then the database closes, and the next logout goes
+through. A world that still runs 3 minutes after it was told to end
+(`"hung": true`, and `world_hung` in the service's state) may never end: the app
+then asks once, and again at the next logout, whether to keep waiting (default)
+or to force it. Only that answer kills the world's own process (`"force": true`);
+the database then closes as always and the service stays (`"session": "stopped"`).
+If the service has died, the app starts it to stop what it left.
+A world left running without the window is stopped by the service itself:
+it listens to loginwindow's notifications and starts to stop at the point of
+no return (EternityCore `mac_session.py`), and it too ends the database only
+after the world. How long macOS then waits is not in our hands. A shutdown
+that posts none, like `shutdown` in a terminal, ends all programs at once, and
+the last changes in the world may be lost.

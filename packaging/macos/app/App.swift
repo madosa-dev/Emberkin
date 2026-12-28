@@ -75,6 +75,10 @@ import WebKit
     var starting = false
     var quitting = false
     var asking = false
+    var held: NSAlert?          // why the last logout was called off, or the question about a world that hangs, until it is closed
+    var question: NSAlert?      // that question, while it is open
+    var offer = Service.Offer()
+    var forcing = false
     var disconnected = false
     var lock: Int32 = -1
     var custom = false
@@ -217,7 +221,10 @@ import WebKit
                     let state = try? await service.status()
                     guard !Task.isCancelled else { return }
                     (gone, silent) = (0, 0)
-                    if let state { awake(state.busy) }
+                    if let state {
+                        awake(state.busy)
+                        hangs(state.world_hung == true)
+                    }
                     // The page itself gets over a slow answer. Loading it again would drop what was typed.
                     if browser?.service != service || disconnected { show(service) }
                 } else {
@@ -241,17 +248,29 @@ import WebKit
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if quitting || browser == nil { return .terminateNow }
-        guard !asking else { return .terminateCancel }
-        asking = true
+        if quitting { return .terminateNow }
         // The Dock and a logout or restart send an event and wait for its answer. A cancel calls the logout off,
         // even when nothing runs. The menu does not wait: deferring there could block the task that decides.
-        let waiting = NSAppleEventManager.shared().currentAppleEvent != nil
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let waiting = event != nil, session = Service.endsSession(event)
+        // Without a page there is nothing to ask about, but a world of an earlier window may still run.
+        if browser == nil && !session { return .terminateNow }
+        guard !asking else { return .terminateCancel }
+        asking = true
         Task { [self] in
-            quitting = await confirmQuit()
+            var farewell = Service.Farewell.go
+            if session {
+                farewell = await Service.endSession(home)
+                quitting = farewell == .go
+            } else { quitting = await confirmQuit() }
             asking = false
             if waiting { sender.reply(toApplicationShouldTerminate: quitting) }
             else if quitting { sender.terminate(nil) }
+            switch farewell {
+            case .go: break
+            case .hold(let reason): hold(reason)
+            case .ask: askAboutWorld()
+            }
         }
         return waiting ? .terminateLater : .terminateCancel
     }
@@ -260,6 +279,72 @@ import WebKit
         front()
         return await withCheckedContinuation { result in
             alert.beginSheetModal(for: window) { answer in result.resume(returning: answer) }
+        }
+    }
+
+    /// The logout is called off already. This only says why, and stands in the way of nothing: an open sheet would
+    /// otherwise keep macOS from asking again.
+    func hold(_ reason: String) {
+        tell(tr("Emberkin has stopped the logout","Emberkin hat das Abmelden angehalten"), reason)
+    }
+
+    func tell(_ title: String, _ text: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        put(alert)
+    }
+
+    /// Shows a sheet in the place of the last one. Closed that way, a question gets no answer.
+    func put(_ alert: NSAlert, _ answered: @escaping (NSApplication.ModalResponse) -> Void = { _ in }) {
+        if let held { window.endSheet(held.window) }
+        alert.window.preventsApplicationTerminationWhenModal = false
+        held = alert
+        front()
+        alert.beginSheetModal(for: window) { [weak self] answer in
+            if self?.held === alert { self?.held = nil }
+            answered(answer)
+        }
+    }
+
+    /// The service says every two seconds whether the world hangs. When it has ended after all, the question goes away.
+    func hangs(_ hung: Bool) {
+        if offer.due(hung, !asking && !forcing) { askAboutWorld() }
+        if !hung, let question { window.endSheet(question.window) }
+    }
+
+    /// Nothing is ever forced without this answer.
+    func askAboutWorld() {
+        offer.asked()
+        let alert = NSAlert()
+        alert.messageText = tr("The game world does not end","Die Spielwelt beendet sich nicht")
+        alert.informativeText = tr("The game world was told to save and end more than 3 minutes ago, but it is still running. The logout is on hold.\n\nYou can keep waiting, or force the world to quit. The last minutes of play may then be lost.",
+            "Die Spielwelt sollte schon vor mehr als 3 Minuten speichern und sich beenden, läuft aber immer noch. Das Abmelden ist angehalten.\n\nDu kannst weiter warten oder die Welt zum Beenden zwingen. Dabei können die letzten Minuten deines Spiels verloren gehen.")
+        alert.alertStyle = .warning
+        alert.addButton(withTitle:tr("Keep waiting","Weiter warten"))           // (the first one is the default)
+        alert.addButton(withTitle:tr("Force the world to quit","Welt zum Beenden zwingen")).hasDestructiveAction = true
+        question = alert
+        put(alert) { [weak self] answer in
+            if self?.question === alert { self?.question = nil }
+            if answer == .alertSecondButtonReturn { self?.forceWorld() }
+        }
+    }
+
+    func forceWorld() {
+        guard !forcing else { return }
+        forcing = true
+        Task { [self] in
+            let answer = await Service.connect(home)?.quit(.force) ?? .failed
+            forcing = false
+            switch answer {
+            case .ended: tell(tr("The game world has been ended","Die Spielwelt ist beendet"),
+                tr("The database has closed normally. You can log out now, or start the server again.",
+                   "Die Datenbank wurde normal geschlossen. Du kannst dich jetzt abmelden oder den Server wieder starten."))
+            case .refused(let reason), .saving(let reason), .hung(let reason): tell(tr("The server is still running","Der Server läuft noch"), reason)
+            case .failed: tell(tr("The server is still running","Der Server läuft noch"),
+                tr("Emberkin could not end the game world. Check the launcher, then try again.",
+                   "Emberkin konnte die Spielwelt nicht beenden. Bitte den Launcher prüfen und es dann noch einmal versuchen."))
+            }
         }
     }
 
@@ -288,9 +373,15 @@ import WebKit
             default: return false
             }
         }
-        if await service.quit() { return true }
         let alert = NSAlert()
-        alert.messageText = tr("Could not stop safely. Check the launcher and try again.","Sicheres Beenden nicht möglich. Bitte Launcher prüfen und erneut versuchen.")
+        switch await service.quit() {
+        case .ended: return true
+        case .refused(let reason), .saving(let reason), .hung(let reason):
+            alert.messageText = tr("Emberkin keeps running","Emberkin läuft weiter")
+            alert.informativeText = reason
+        case .failed:
+            alert.messageText = tr("Could not stop safely. Check the launcher and try again.","Sicheres Beenden nicht möglich. Bitte Launcher prüfen und erneut versuchen.")
+        }
         _ = await ask(alert)
         return false
     }

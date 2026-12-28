@@ -50,6 +50,17 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+    def do_POST(self):          # the answer the test wants: a status and the body
+        code, _, body = open(os.path.join(run, "quit")).read().partition(" ")
+        if code == "0": return
+        assert self.path == "/api/l/quit" and self.headers["X-Admin-Token"] == token
+        asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        assert asked in ({"session": True}, {"session": True, "force": True})
+        with open(os.path.join(run, "asked"), "w") as f: json.dump(asked, f, sort_keys=True)
+        self.send_response(int(code))
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body.encode())
 server = HTTPServer(("127.0.0.1", 0), Handler)
 signal.signal(signal.SIGHUP, lambda *a: os.execv(sys.executable, [sys.executable] + sys.argv))
 path = os.path.join(run, "admin.json")
