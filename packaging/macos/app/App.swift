@@ -246,9 +246,10 @@ import WebKit
         asking = true
         // The Dock and a logout or restart send an event and wait for its answer. A cancel calls the logout off,
         // even when nothing runs. The menu does not wait: deferring there could block the task that decides.
-        let waiting = NSAppleEventManager.shared().currentAppleEvent != nil
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let waiting = event != nil, session = Service.endsSession(event)
         Task { [self] in
-            quitting = await confirmQuit()
+            quitting = await session ? endSession() : confirmQuit()
             asking = false
             if waiting { sender.reply(toApplicationShouldTerminate: quitting) }
             else if quitting { sender.terminate(nil) }
@@ -261,6 +262,16 @@ import WebKit
         return await withCheckedContinuation { result in
             alert.beginSheetModal(for: window) { answer in result.resume(returning: answer) }
         }
+    }
+
+    /// macOS waits for the answer, so the world saves and the database closes before anything is killed. Nobody is
+    /// asked, only work like an update gets the usual question. The service itself also watches for the session's end,
+    /// so one that does not answer is no reason to hold up the logout.
+    func endSession() async -> Bool {
+        guard let service = await Service.connect(home), let state = try? await service.status() else { return true }
+        if state.working { return await confirmQuit() }
+        if case .refused = await service.quit(session: true) { return await confirmQuit() }
+        return true
     }
 
     func confirmQuit() async -> Bool {
@@ -288,9 +299,15 @@ import WebKit
             default: return false
             }
         }
-        if await service.quit() { return true }
         let alert = NSAlert()
-        alert.messageText = tr("Could not stop safely. Check the launcher and try again.","Sicheres Beenden nicht möglich. Bitte Launcher prüfen und erneut versuchen.")
+        switch await service.quit() {
+        case .ended: return true
+        case .refused(let reason):
+            alert.messageText = tr("Emberkin keeps running","Emberkin läuft weiter")
+            alert.informativeText = reason
+        case .failed:
+            alert.messageText = tr("Could not stop safely. Check the launcher and try again.","Sicheres Beenden nicht möglich. Bitte Launcher prüfen und erneut versuchen.")
+        }
         _ = await ask(alert)
         return false
     }

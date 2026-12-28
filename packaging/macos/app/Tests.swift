@@ -98,7 +98,28 @@ import CryptoKit
             let running = try busy(",\"\(job)\":\"1 %\""), idle = try busy(",\"\(job)\":\"\"")
             precondition(running && !idle)
         }
+        func working(_ job: String) throws -> Bool {
+            try JSONDecoder().decode(Service.State.self, from:Data("{\"services\":[{\"key\":\"mangosd\",\"state\":\"active\"}],\"client_running\":true,\"\(job)\":\"1 %\"}".utf8)).working
+        }
+        let (update, start) = (try working("updating"), try working("starting"))
+        precondition(update && !start)
         print("PASS exact local origin, external links and what counts as busy")
+        func answer(_ text: String, _ code: Int) -> Service.Quit { Service.answer(Data(text.utf8), code) }
+        precondition(answer(#"{"ok":true,"message":"Emberkin ist beendet."}"#, 200) == .ended)
+        precondition(answer(#"{"ok":false,"message":"Erst das Spiel schließen."}"#, 409) == .refused("Erst das Spiel schließen."))
+        for (text, code) in [(#"{"ok":false,"message":"  "}"#, 409), (#"{"ok":false}"#, 409), (#"{"ok":false,"message":"x"}"#, 500),
+                             (#"{"ok":true}"#, 500), ("<html>", 403), ("", 0)] {
+            precondition(answer(text, code) == .failed)
+        }
+        func event(_ reason: Int?) -> NSAppleEventDescriptor {
+            let event = NSAppleEventDescriptor(eventClass:AEEventClass(kCoreEventClass), eventID:AEEventID(kAEQuitApplication),
+                targetDescriptor:nil, returnID:AEReturnID(kAutoGenerateReturnID), transactionID:AETransactionID(kAnyTransactionID))
+            if let reason { event.setAttribute(NSAppleEventDescriptor(enumCode:OSType(reason)), forKeyword:AEKeyword(kAEQuitReason)) }
+            return event
+        }
+        for reason in [kAELogOut, kAEReallyLogOut, kAERestart, kAEShutDown] { precondition(Service.endsSession(event(Int(reason)))) }
+        precondition(!Service.endsSession(nil) && !Service.endsSession(event(nil)) && !Service.endsSession(event(Int(kAEQuitAll))))
+        print("PASS the reason for a refusal, and which quit event ends the session")
         try await betas(root, privateKey)
         try await services(root)
     }

@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import CoreServices
 
 struct Handle: Codable, Equatable {
     let port: Int
@@ -48,9 +49,9 @@ struct Service: Equatable {
         let client_running: Bool?
         let updating, savegame, autosaving, starting, mapdata, macfiles: String?
         var running: Bool { services.contains { ["active","activating","deactivating"].contains($0.state) } }
-        var busy: Bool {
-            running || client_running == true || [updating,savegame,autosaving,starting,mapdata,macfiles].contains { !($0 ?? "").isEmpty }
-        }
+        /// Work that must not be cut off. The server's own start may be.
+        var working: Bool { [updating,savegame,autosaving,mapdata,macfiles].contains { !($0 ?? "").isEmpty } }
+        var busy: Bool { running || client_running == true || !(starting ?? "").isEmpty || working }
     }
 
     let handle: Handle
@@ -89,26 +90,45 @@ struct Service: Equatable {
         return fcntl(fd, F_GETLK, &lock) == 0 && lock.l_type != Int16(F_UNLCK)
     }
 
-    private func call(_ path: String, post: Bool = false) async throws -> Data {
-        var request = URLRequest(url: URL(string: handle.origin + path)!, timeoutInterval: post ? 120 : 6)
+    private func call(_ path: String, post body: String? = nil) async throws -> (Data, Int) {
+        var request = URLRequest(url: URL(string: handle.origin + path)!, timeoutInterval: body == nil ? 6 : 120)
         request.setValue(handle.token, forHTTPHeaderField: "X-Admin-Token")
-        if post {
+        if let body {
             request.httpMethod = "POST"
-            request.httpBody = Data("{}".utf8)
+            request.httpBody = Data(body.utf8)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         let (data, response) = try await Self.session.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.service }
-        return data
+        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
     func status() async throws -> State {
-        try JSONDecoder().decode(State.self, from: await call("/api/l/state"))
+        let (data, code) = try await call("/api/l/state")
+        guard code == 200 else { throw Failure.service }
+        return try JSONDecoder().decode(State.self, from: data)
     }
 
-    func quit() async -> Bool {
-        struct Result: Decodable { let ok: Bool }
-        return (try? JSONDecoder().decode(Result.self, from: await call("/api/l/quit", post: true)).ok) == true
+    enum Quit: Equatable { case ended, refused(String), failed }
+
+    /// `session`: the user logs out, restarts or shuts down. The world stops even with somebody in it.
+    func quit(session: Bool = false) async -> Quit {
+        guard let (data, code) = try? await call("/api/l/quit", post: session ? #"{"session":true}"# : "{}") else { return .failed }
+        return Self.answer(data, code)
+    }
+
+    static func answer(_ data: Data, _ code: Int) -> Quit {
+        struct Result: Decodable { let ok: Bool; let message: String? }
+        guard let result = try? JSONDecoder().decode(Result.self, from: data) else { return .failed }
+        if code == 200 && result.ok { return .ended }
+        let reason = result.message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return code == 409 && !reason.isEmpty ? .refused(reason) : .failed
+    }
+
+    /// A logout, restart or shutdown names itself in the quit event. The Dock's own "Quit" has no reason.
+    static func endsSession(_ event: NSAppleEventDescriptor?) -> Bool {
+        guard let reason = event?.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.enumCodeValue else { return false }
+        return [kAELogOut, kAEReallyLogOut, kAERestart, kAEShowRestartDialog, kAEShutDown, kAEShowShutdownDialog]
+            .contains { AEEventID($0) == reason }
     }
 
     static func start(_ home: URL) async throws -> Service {
