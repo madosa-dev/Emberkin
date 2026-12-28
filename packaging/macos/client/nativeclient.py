@@ -39,10 +39,10 @@ def need_mac():
 
 
 def address(text):
-    """host:port in numbers; the client gets no names to look up"""
-    m = re.fullmatch(r"((?:\d{1,3}\.){3}\d{1,3}):(\d{1,5})", text)
-    if not m or any(int(n) > 255 for n in m[1].split(".")) or not 0 < int(m[2]) < 65536:
-        raise argparse.ArgumentTypeError("an address like 127.0.0.1:1119 is needed")
+    """Only the local proxy and local data server may receive the client's requests."""
+    m = re.fullmatch(r"127\.0\.0\.1:([0-9]{1,5})", text)
+    if not m or not 0 < int(m[1]) < 65536:
+        raise argparse.ArgumentTypeError("an address on 127.0.0.1 with a valid port is needed")
     return text
 
 

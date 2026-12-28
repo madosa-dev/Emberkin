@@ -180,16 +180,17 @@ static int take_start_file(CFDictionaryRef d) {
     CFTypeRef v = CFDictionaryGetValue(d, CFSTR("servers"));
     if (v && !text_of(v, g_servers, sizeof g_servers)) return 0;
     snprintf(host, sizeof host, "%s", g_servers);
-    struct in_addr a;
     if (!(port = strchr(host, ':'))) return 0;
     *port++ = 0;
-    if (!parse_host(host, &a) || !*port || strlen(port) > 5 || strspn(port, "0123456789") != strlen(port)) return 0;
+    if (strcmp(host, "127.0.0.1") || !*port || strlen(port) > 5 || strspn(port, "0123456789") != strlen(port)
+        || atoi(port) < 1 || atoi(port) > 65535) return 0;
     CFArrayRef hosts = CFDictionaryGetValue(d, CFSTR("hosts"));
     if (hosts) {
-        if (CFGetTypeID(hosts) != CFArrayGetTypeID() || CFArrayGetCount(hosts) > 8) return 0;
-        for (CFIndex i = 0; i < CFArrayGetCount(hosts); i++)
-            if (!text_of(CFArrayGetValueAtIndex(hosts, i), host, sizeof host) || !parse_host(host, &g_hosts[g_nHosts++])) return 0;
-    } else parse_host("127.0.0.1", &g_hosts[g_nHosts++]);
+        if (CFGetTypeID(hosts) != CFArrayGetTypeID() || CFArrayGetCount(hosts) != 1
+            || !text_of(CFArrayGetValueAtIndex(hosts, 0), host, sizeof host) || strcmp(host, "127.0.0.1")) return 0;
+    }
+    if (!parse_host("127.0.0.1", &g_hosts[0])) return 0;
+    g_nHosts = 1;
     CFDictionaryRef options = CFDictionaryGetValue(d, CFSTR("options"));
     if (options) {
         if (CFGetTypeID(options) != CFDictionaryGetTypeID()) return 0;

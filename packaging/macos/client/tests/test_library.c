@@ -24,6 +24,8 @@ static void test_start_file(const char *folder) {
     CHECK(!file_with(path, "<key>", 0600));
 #define STATUS "<key>status</key><string>/dev/null</string>"
     static const char *const bad[] = { "", STATUS "<key>servers</key><string>example.com:80</string>", STATUS "<key>servers</key><string>127.0.0.1</string>",
+        STATUS "<key>servers</key><string>192.0.2.1:80</string>", STATUS "<key>hosts</key><array><string>192.0.2.1</string></array>",
+        STATUS "<key>servers</key><string>127.0.0.1:0</string>", STATUS "<key>servers</key><string>127.0.0.1:65536</string>",
         STATUS "<key>servers</key><string>127.0.0.1:80/x</string>", STATUS "<key>hosts</key><array><string>example.com</string></array>",
         STATUS "<key>options</key><string>x</string>", STATUS "<key>options</key><dict><key>WEB_TOKEN</key><integer>1</integer></dict>" };
     for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {

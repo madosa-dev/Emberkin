@@ -273,7 +273,7 @@ class Commands(Case):
 
     def test_addresses(self):
         self.assertEqual(nativeclient.address("127.0.0.1:1119"), "127.0.0.1:1119")
-        for text in ("example.com:80", "127.0.0.1", "127.0.0.1:0", "127.0.0.1:70000", "256.0.0.1:1", '1.1.1.1:1"', "1.1.1.1:1\n"):
+        for text in ("192.0.2.1:1119", "127.0.0.2:1119", "example.com:80", "127.0.0.1", "127.0.0.1:0", "127.0.0.1:70000", "256.0.0.1:1", '1.1.1.1:1"', "1.1.1.1:1\n"):
             with self.assertRaises(nativeclient.argparse.ArgumentTypeError):
                 nativeclient.address(text)
 
