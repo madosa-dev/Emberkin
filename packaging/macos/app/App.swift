@@ -244,12 +244,16 @@ import WebKit
         if quitting || browser == nil { return .terminateNow }
         guard !asking else { return .terminateCancel }
         asking = true
+        // The Dock and a logout or restart send an event and wait for its answer. A cancel calls the logout off,
+        // even when nothing runs. The menu does not wait: deferring there could block the task that decides.
+        let waiting = NSAppleEventManager.shared().currentAppleEvent != nil
         Task { [self] in
             quitting = await confirmQuit()
             asking = false
-            if quitting { sender.terminate(nil) }
+            if waiting { sender.reply(toApplicationShouldTerminate: quitting) }
+            else if quitting { sender.terminate(nil) }
         }
-        return .terminateCancel
+        return waiting ? .terminateLater : .terminateCancel
     }
 
     func ask(_ alert: NSAlert) async -> NSApplication.ModalResponse {
