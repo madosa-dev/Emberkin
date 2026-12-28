@@ -1080,6 +1080,10 @@ static void *watch(void *arg) {
     free(g_sample);
     no_microphone();
     check_sites();
+    if (*g_ownWhy) {        /* wanted and not possible: the launcher tells the proxy, which asks at the login, so that comes first */
+        status("ready", 0, "");
+        usleep(1500000);
+    }
     atomic_store(&g_ready, 1);
     if (atomic_load(&g_ownOn)) say("%zu own files", g_nOwn);
     say("%d places in the code changed; connections allowed", NSITE);
