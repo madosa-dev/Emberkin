@@ -183,6 +183,28 @@ class Add(Case):
                 self.assertEqual(self.game.state(), done)
                 self.whole()
 
+    def test_rollback_requires_the_same_archive_backup_and_previous_indexes(self):
+        def stop(name):
+            if name == "index 0f":
+                raise Stop
+
+        with self.assertRaises(Stop):
+            st.add(self.game.folder, self.source, stop)
+        for name, value in (("Data/data/data.001", b"another archive"), ("Data/.emberkin-shmem.old", b"truncated"),
+                            ("Data/data/0000000003.idx", None)):
+            with self.subTest(name=name):
+                original = self.game.state()[name]
+                if value is None:
+                    os.unlink(os.path.join(self.game.folder, name))
+                else:
+                    self.game.write(name, value)
+                changed = self.game.state()
+                self.refused(common.STORAGE, st.add, self.game.folder, self.source)
+                self.assertEqual(self.game.state(), changed)
+                self.game.write(name, original)
+        st.add(self.game.folder, self.source)
+        self.whole()
+
     def test_killed(self):
         """the same with a real SIGKILL"""
         code = ("import sys,os,signal;sys.path[:0]=[%r,%r];import madeup,common,storage;common._uses=lambda:[]\n"

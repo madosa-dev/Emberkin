@@ -228,9 +228,11 @@ class Storage:
                 self.index[int(m[1], 16)] = (int(m[2], 16), path)
         if sorted(self.index) != list(range(BUCKETS)):
             raise ClientError(STORAGE, "The game data's index is incomplete.")
-        self.heads, self.entries = {}, {}
+        self.heads, self.entries, self.hashes = {}, {}, {}
         for b, (_, path) in self.index.items():
-            self.heads[b], self.entries[b] = self._read_index(b, read(path))
+            data = read(path)
+            self.hashes[os.path.basename(path)] = sha256(data)
+            self.heads[b], self.entries[b] = self._read_index(b, data)
         self.places = {k: place_of(e) for es in self.entries.values() for k, e in es.items()}
 
     @staticmethod
@@ -436,6 +438,35 @@ def _drop(*paths):
             os.unlink(path)
 
 
+def _check_rollback(storage, note):
+    """Check all rollback inputs before removing even the first index. A partial restore of a game folder
+    can leave an intact journal beside a different archive, damaged backup or missing previous indexes."""
+    bad = ClientError(STORAGE, "The interrupted addition no longer matches the game data. No rollback was attempted.")
+    before = read(_spare(storage, "shmem.old"))
+    if sha256(before) != note["before"]:
+        raise bad
+    old = Shmem(before)
+    segment = note["segment"]
+    if not 1 <= segment <= 255 or (SEGMENT, segment << 30) not in old.free():
+        raise bad
+    for b, version in enumerate(old.versions()):
+        name = f"{b:02x}{version:08x}.idx"
+        path = os.path.join(storage.folder, name)
+        if not os.path.isfile(path) or sha256(read(path)) != note.get("previous", {}).get(name):
+            raise bad
+        if f"{b:02x}{version + 1:08x}.idx" not in note["indexes"] or storage.index[b][0] not in (version, version + 1):
+            raise bad
+    archive = os.path.join(storage.folder, f"data.{segment:03d}")
+    if os.path.lexists(archive):
+        digest = hashlib.sha256()
+        with open(archive, "rb") as f:
+            while chunk := f.read(1024 * 1024):
+                digest.update(chunk)
+        if digest.hexdigest() != note.get("archive"):
+            raise bad
+    return before, archive
+
+
 def recover(storage):
     """Takes back what an interrupted add() began. If a client has worked with the storage since, its state counts:
     everything stays (all of it is whole), at most some room is lost."""
@@ -447,17 +478,20 @@ def recover(storage):
         storage.load()              # (what is there now)
         shmem = os.path.join(storage.folder, "shmem")
         now = sha256(read(shmem)) if os.path.exists(shmem) else None
+        if len(note["indexes"]) != BUCKETS or any(not re.fullmatch(r"0[0-9a-f]{9}\.idx", n) for n in note["indexes"]):
+            raise ClientError(STORAGE, "The interrupted addition has an invalid list of indexes.")
         ours = {name: os.path.join(storage.folder, name) for name in note["indexes"]}
         there = {name for name, path in ours.items() if os.path.exists(path)}
         newest = {os.path.basename(path) for _, path in storage.index.values()}
         untouched = now in (note["before"], note["reserved"]) and all(sha256(read(ours[n])) == note["indexes"][n] for n in there) \
             and there <= newest
         if untouched:               # (indexes first: none may name an archive that is gone)
+            before, archive = _check_rollback(storage, note)
             _drop(*(ours[n] for n in there))
             sync_folder(storage.folder)
             if now != note["before"]:
-                write_atomic(shmem, read(_spare(storage, "shmem.old")), _spare(storage, "shmem.new"))
-            _drop(os.path.join(storage.folder, f"data.{note['segment']:03d}"))
+                write_atomic(shmem, before, _spare(storage, "shmem.new"))
+            _drop(archive)
             sync_folder(storage.folder)
         _drop(_note(storage))
         sync_folder(storage.data)
@@ -537,16 +571,21 @@ def write_files(storage, files, step=lambda name: None):
 
     # the archive, beside the storage; it gets its name when it is whole
     new, offset = {b: [] for b in range(BUCKETS)}, 0
+    digest = hashlib.sha256()
     with open(os.open(_spare(storage, "archive.new"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644), "wb") as f:
+        def append(data):
+            f.write(data)
+            digest.update(data)
+
         for b, key in segment_entries(segment):
-            f.write(file_header(key + bytes(7), HEADER, segment, offset, b"\1\0"))
+            append(file_header(key + bytes(7), HEADER, segment, offset, b"\1\0"))
             new[b].append(entry(key, segment, offset, HEADER))
             offset += HEADER
         for key, size, path in files:
             data = read(path)
             if not check_blte(data, key, size):
                 raise ClientError(FILES, "A file changed while it was being added.", wrong=[key.hex()])
-            f.write(file_header(key, size + HEADER, segment, offset) + data)
+            append(file_header(key, size + HEADER, segment, offset) + data)
             new[bucket(key)].append(entry(key, segment, offset, size + HEADER))
             offset += size + HEADER
         for s, i, key in lost_starts(storage):
@@ -567,7 +606,8 @@ def write_files(storage, files, step=lambda name: None):
     after.set_versions(versions)
 
     write_atomic(_spare(storage, "shmem.old"), before, _spare(storage, "shmem.new"))
-    note = {"segment": segment, "before": sha256(before), "reserved": sha256(reserved), "indexes": {n: sha256(d) for n, d in indexes.items()}}
+    note = {"segment": segment, "archive": digest.hexdigest(), "before": sha256(before), "reserved": sha256(reserved),
+            "previous": storage.hashes, "indexes": {n: sha256(d) for n, d in indexes.items()}}
     write_atomic(_note(storage), json.dumps(note).encode(), _spare(storage, "note.new"))
     step("note written")
     archive = os.path.join(storage.folder, f"data.{segment:03d}")
