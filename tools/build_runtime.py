@@ -46,7 +46,7 @@ MARIADB_SERIES = "11.8"
 PINS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runtime-pins.json")
 PINS = None
 DOWNLOADS = None        # --downloads: files already here (still checked against their pins)
-MACOS_PINS = re.compile(rb',\n  "macos-arm64": \{.*?\n  \}', re.S)
+MACOS_PINS = re.compile(rb',\r?\n  "macos-arm64": \{.*?\n  \}', re.S)    # (a Windows checkout has CRLF)
 
 
 def load_pins(platform):
@@ -466,7 +466,7 @@ libraries it bundles and the build files, is
   {file} ({size} bytes, MD5 {md5})
 {urls}
 
-It is attached to every Emberkin release that has this runtime, under the same name.
+Whoever publishes this runtime has to offer that file beside it.
 """
 
 NOTICE = """Emberkin runtime – what is in here

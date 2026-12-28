@@ -59,6 +59,9 @@ def load_commands(path, arch):
         cmd = re.search(r"^\s+cmd (\S+)", block, re.M).group(1)
         value = re.search(r"^\s+(?:name|path) (.*) \(offset \d+\)$", block, re.M)
         if cmd == "LC_BUILD_VERSION":
+            platform = re.search(r"^\s+platform (\S+)", block, re.M).group(1)
+            if platform not in ("1", "MACOS"):
+                raise RuntimeError(f"built for platform {platform}, not macOS")
             minimum = re.search(r"^\s+minos (\S+)", block, re.M).group(1)
         elif cmd == "LC_VERSION_MIN_MACOSX":
             minimum = re.search(r"^\s+version (\S+)", block, re.M).group(1)
@@ -69,6 +72,33 @@ def load_commands(path, arch):
         elif cmd == "LC_RPATH":
             rpaths.append(value.group(1))
     return minimum, own, loads, rpaths
+
+
+# What each package must hold (by the start of its file name): a missing part would only show on a player's Mac.
+# A trailing / is a folder with something in it, a leading * a program that must be executable.
+REQUIRED = {
+    "runtime-macos": ("*python/bin/python3", "*mysql/bin/mysqld", "*mysql/bin/mysql", "*mysql/bin/mysqldump",
+                      "*mysql/bin/mysqladmin", "mysql/share/charsets/", "mysql/share/english/", "licenses/SOURCE.md"),
+    "server-macos": ("*bin/mangosd", "*bin/realmd", "bin/Extractors/", "bin/i18n/de.json", "bin/i18n/en.json",
+                     "bin/i18n/zh.json", "bin/dungeons/", "etc/mangosd.conf.dist", "etc/realmd.conf.dist",
+                     "lib/ossl-modules/legacy.dylib"),
+    "proxy-macos": ("*HermesProxy", "CSV/", "appsettings.json.eternity"),
+}
+
+
+def missing(root, name):
+    """The parts of REQUIRED this package lacks; nothing is asked of a package with another name."""
+    for start, parts in REQUIRED.items():
+        if os.path.basename(name.rstrip("/")).startswith(start):
+            for part in parts:
+                path = os.path.join(root, part.lstrip("*"))
+                if part.endswith("/"):
+                    if not os.path.isdir(path) or not os.listdir(path):
+                        yield f"{part} is missing or empty"
+                elif not os.path.isfile(path) or not os.path.getsize(path):
+                    yield f"{part.lstrip('*')} is missing or empty"
+                elif part.startswith("*") and not os.access(path, os.X_OK):
+                    yield f"{part.lstrip('*')} is not executable"
 
 
 class Package:
@@ -217,6 +247,7 @@ def main():
                 with tarfile.open(name) as t:
                     t.extractall(root, filter="data")
             package = Package(root, version(args.max_macos), args.forbid)
+            package.problems += missing(root, name)
             ok = package.check()
         fine = fine and ok
         print(f"{name}: {package.files} files, {len(package.machos)} Mach-O, needs macOS "
