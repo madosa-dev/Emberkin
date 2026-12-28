@@ -46,10 +46,10 @@ struct Service: Equatable {
         struct Unit: Decodable { let key, state: String }
         let services: [Unit]
         let client_running: Bool?
-        let updating, savegame, autosaving, starting, mapdata: String?
+        let updating, savegame, autosaving, starting, mapdata, macfiles: String?
         var running: Bool { services.contains { ["active","activating","deactivating"].contains($0.state) } }
         var busy: Bool {
-            running || client_running == true || [updating,savegame,autosaving,starting,mapdata].contains { !($0 ?? "").isEmpty }
+            running || client_running == true || [updating,savegame,autosaving,starting,mapdata,macfiles].contains { !($0 ?? "").isEmpty }
         }
     }
 

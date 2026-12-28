@@ -91,7 +91,14 @@ import CryptoKit
         }
         precondition(!h.external(URL(string:"https://example.org/?q="+h.token)!))
         precondition(h.external(URL(string:"https://example.org/")!))
-        print("PASS exact local origin and external links")
+        func busy(_ more: String) throws -> Bool {
+            try JSONDecoder().decode(Service.State.self, from:Data("{\"services\":[{\"key\":\"db\",\"state\":\"inactive\"}]\(more)}".utf8)).busy
+        }
+        for job in ["updating","savegame","autosaving","starting","mapdata","macfiles"] {
+            let running = try busy(",\"\(job)\":\"1 %\""), idle = try busy(",\"\(job)\":\"\"")
+            precondition(running && !idle)
+        }
+        print("PASS exact local origin, external links and what counts as busy")
         try await betas(root, privateKey)
         try await services(root)
     }
