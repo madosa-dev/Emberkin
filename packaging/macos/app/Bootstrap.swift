@@ -84,6 +84,18 @@ struct Manifest: Decodable {
     }
 }
 
+private final class DownloadLimit: NSObject, URLSessionDownloadDelegate {
+    let bytes: Int
+    init(_ bytes: Int) { self.bytes = bytes }
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                    didWriteData count: Int64, totalBytesWritten total: Int64,
+                    totalBytesExpectedToWrite expected: Int64) {
+        if total > bytes || expected > bytes { downloadTask.cancel() }
+    }
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                    didFinishDownloadingTo location: URL) {}
+}
+
 struct Bootstrap {
     static let python = "runtime/python/bin/python3"
     static let script = "app/contrib/eternity-admin/eternity_admin.py"
@@ -109,7 +121,7 @@ struct Bootstrap {
         defer { session.invalidateAndCancel() }
         try await install { name, limit in
             do {
-                let (tmp, response) = try await session.download(from: source.appendingPathComponent(name))
+                let (tmp, response) = try await session.download(from: source.appendingPathComponent(name), delegate: DownloadLimit(limit))
                 defer { try? fm.removeItem(at: tmp) }
                 guard (response as? HTTPURLResponse)?.statusCode == 200,
                       response.url?.scheme == source.scheme else { throw Failure.network }
@@ -123,10 +135,14 @@ struct Bootstrap {
     func install(_ fetch: Fetch) async throws {
         guard ProcessInfo.processInfo.isOperatingSystemAtLeast(.init(majorVersion:26, minorVersion:0, patchVersion:0))
         else { throw Failure.system }
-        if ready(home) { return }
         let parent = home.deletingLastPathComponent()
         guard (try? parent.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal) == true else { throw Failure.folder }
         if fm.fileExists(atPath: home.path) {
+            let info = try fm.attributesOfItem(atPath:home.path)
+            guard info[.type] as? FileAttributeType == .typeDirectory,
+                  info[.ownerAccountID] as? UInt32 == getuid(),
+                  let mode = info[.posixPermissions] as? Int, mode & 0o022 == 0 else { throw Failure.folder }
+            if ready(home) { return }
             guard try fm.contentsOfDirectory(atPath: home.path).isEmpty,
                   try home.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false else { throw Failure.folder }
         }

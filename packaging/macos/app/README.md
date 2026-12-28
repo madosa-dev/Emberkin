@@ -1,0 +1,46 @@
+# Emberkin for Apple silicon
+
+On a Mac with the Command Line Tools and the macOS 26 SDK or newer, run
+`./build.sh`. The output is `build/Emberkin.app` and `build/Emberkin.zip`.
+The script signs the finished app ad hoc, then extracts and checks the ZIP.
+The ZIP keeps the sealed bundle intact and avoids launching from a mounted
+read-only volume. It confers no Gatekeeper approval.
+
+Run `./test.sh` for the offline Swift tests. The script uses Python 3's standard
+library to create small tar fixtures. The application uses Apple's frameworks
+and the system libarchive. It needs no system Python.
+
+## Release contract
+
+Publish the companion EternityCore change before offering the app. It adds
+a challenge response to the Mac service, serializes startup, and keeps the bound
+address when configuration changes. The app expects the stable GitHub release
+of madosa-dev/Emberkin, the exact signed manifest bytes and a detached hex
+Ed25519 signature. Keep the public key in sync with updater.py. The app requires
+all three macos-arm64 entries and checks the minimum version in the server's
+`macos` field and any higher component requirement. Only runtime and launcher
+are bootstrapped. Setup owns the other packages and database.
+
+The default data folder is `~/Library/Application Support/Emberkin`. A chosen
+local parent gets an Emberkin subdirectory. Keep its absolute path short
+enough for the MySQL socket (103 UTF-8 bytes including `/mysql/run/mysqld.sock`).
+The installer requires 3 GB free for bootstrap. Additional space is needed
+for maps, databases and saves. A missing custom installation is an error.
+The installer's private sibling directory `.emberkin-bootstrap-v1` is temporary.
+Activation is a single rename on the same volume. A normal subsequent start
+needs no release request from the native app. The page can check for updates.
+
+## Local integration
+
+`./build.sh development` makes a separate app under `build/dev`. Run its
+executable with TEST_HOME set to an absolute, disposable path, TEST_SOURCE
+to a loopback HTTP directory at 127.0.0.1, and TEST_PUBLIC_KEY to the hex
+public half of a temporary key. TEST_CONFIG optionally names a launcher.json
+fixture copied into a fresh installation. Set its updates.dir to a local
+directory of versioned signed releases. Use the same test public key in the
+fixture launcher's updater.py. Give the fixture independent database, server
+and proxy ports before starting anything. These options are compiled out
+of the distribution build. Never distribute the development app.
+
+Quit normally before replacing the entire app by hand. Keep player data
+outside the signed bundle. There is no native self-updater or login item.

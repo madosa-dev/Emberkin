@@ -92,7 +92,11 @@ import WebKit
             custom = true
         }
         #endif
+        #if DEVELOPMENT
         let parent = home.deletingLastPathComponent()
+        #else
+        let parent = support   // Same instance lock even when the data volume is missing.
+        #endif
         let reopen = Notification.Name((Bundle.main.bundleIdentifier ?? "Emberkin") + ".reopen")
         lock = open(parent.appendingPathComponent(".emberkin-window.lock").path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
         if lock >= 0 && flock(lock, LOCK_EX | LOCK_NB) != 0 {
@@ -152,11 +156,12 @@ import WebKit
                 #else
                 let key = Data(hex:"756329fd7857e7f7591cd1013c7791701239af980c75370a4a268f76c6926196")!
                 let source = URL(string:"https://github.com/madosa-dev/Emberkin/releases/latest/download/")!
-                if custom && !firstInstall && !FileManager.default.fileExists(atPath: home.path) { throw Failure.folder }
+
                 #endif
                 let setup = Bootstrap(home:home, source:source, key:key) { [weak self] text, amount in
                     Task { @MainActor in self?.welcome.progress(text, amount) }
                 }
+                if custom && !firstInstall && !setup.ready(home) { throw Failure.folder }
                 try await setup.run()
                 if custom { UserDefaults.standard.set(home.path, forKey:"DataFolder") }
                 firstInstall = false
@@ -164,7 +169,10 @@ import WebKit
                 let service = try await Service.start(home)
                 show(service)
                 watch()
-            } catch { welcome.prompt((error as? Failure ?? .folder).message, retry:true) }
+            } catch {
+                welcome.prompt((error as? Failure ?? .folder).message, retry:true)
+                if firstInstall { welcome.folder.isHidden = false }
+            }
         }
     }
 
@@ -176,7 +184,11 @@ import WebKit
         }, failed:{ [weak self] in self?.disconnected = true })
         browser = page
         disconnected = false
-        window.contentView = page.view
+        let container = NSView(frame:window.contentView!.bounds)
+        page.view.frame = container.bounds
+        page.view.autoresizingMask = [.width,.height]
+        container.addSubview(page.view)
+        window.contentView = container
         if first {
             let frame = window.screen?.visibleFrame ?? NSRect(x:0,y:0,width:1220,height:840)
             window.setContentSize(NSSize(width:min(1220,frame.width-40),height:min(800,frame.height-60)))
