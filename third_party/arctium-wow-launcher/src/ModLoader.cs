@@ -8,7 +8,7 @@ static class ModLoader
     const string Marker = "EMBERKIN-CUSTOM-FILES-1";
     const int HookSize = 13;
 
-    // QueuePatch(pattern) cancels the entire launch on a miss. Resolve all three
+    // QueuePatch(pattern) cancels the entire launch on a miss. Resolve the available
     // sites first and only publish them together in the final remap buffer.
     public static Action<byte[]> Prepare(byte[] image, nint baseAddress, nint process,
         Dictionary<int, string> entries, bool alternate)
@@ -38,6 +38,9 @@ static class ModLoader
                 Console.WriteLine($"{name} matches more than once. Using the first.");
         }
 
+        var whole = alternate ? 0 : FindWholeFile(image, byId, byPath, hook);
+        var originalWhole = whole == 0 ? null : image.AsSpan(whole, Patterns.Windows.ReadWholeByFileId.Length).ToArray();
+
         byId += alternate ? 3 : 6;
         byPath += 3;
         var originalId = image.AsSpan(byId, Patches.Windows.NoJump.Length).ToArray();
@@ -61,7 +64,7 @@ static class ModLoader
                 // The client ran between snapshots. Never write into a changed
                 // site or split these patches across different memory regions.
                 if (!Unchanged(data, byId, originalId) || !Unchanged(data, byPath, originalPath) ||
-                    !Unchanged(data, hook, originalHook))
+                    !Unchanged(data, hook, originalHook) || (whole != 0 && !Unchanged(data, whole, originalWhole)))
                 {
                     Release(process, table, code);
                     Console.WriteLine("Client code changed. Starting without custom files.");
@@ -70,6 +73,8 @@ static class ModLoader
 
                 Patches.Windows.NoJump.CopyTo(data, byId);
                 Patches.Windows.NoJump.CopyTo(data, byPath);
+                if (whole != 0)
+                    data[whole + 5] = 0; // JE rel8 -> JE +0. NoJump is for rel32 and would overwrite the table load.
                 jump.CopyTo(data, hook);
                 Console.WriteLine($"Loaded {entries.Count} custom file mappings ({Marker}).");
             };
@@ -80,6 +85,25 @@ static class ModLoader
             Console.WriteLine($"Starting without custom files: {ex.Message}");
             return null;
         }
+    }
+
+    // RestartGx reads textures through another CAS.cpp entry point. Its bit-0 test skips
+    // the same loose file lookup. A miss there still tries the name hash, then CASC.
+    // Other builds may only have the original three sites. Keep those working.
+    static int FindWholeFile(byte[] image, int byId, int byPath, int hook)
+    {
+        long Target(int displacement) => displacement + 4L + BitConverter.ToInt32(image, displacement);
+
+        var pattern = Patterns.Windows.ReadWholeByFileId;
+        var whole = (int)image.FindPattern(pattern);
+        if (whole != 0 && image.FindPattern(pattern, whole + 1L, 0L) == 0 &&
+            Target(whole + 17) == hook && // call rel32
+            image[byId + 12] == 0x0D && image[byPath + 9] == 0x0D && // mov rcx,[rip+disp32]
+            Target(whole + 9) == Target(byId + 13) && Target(whole + 9) == Target(byPath + 10))
+            return whole;
+
+        Console.WriteLine("No unique ReadWholeByFileId pattern for this lookup. Custom files may not survive graphics changes.");
+        return 0;
     }
 
     static bool Unchanged(byte[] data, int offset, byte[] original) =>
