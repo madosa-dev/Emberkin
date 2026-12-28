@@ -566,6 +566,16 @@ def damaged(storage):
     return out
 
 
+def _check_snapshot(storage, expected):
+    # Scanning and staging can take seconds. An external updater does not take our lock and may
+    # already have quit again. Never publish an old snapshot over its changed allocation table.
+    refuse_if_used(storage.game)
+    _check_paths(storage.game)
+    if read(os.path.join(storage.folder, "shmem")) != expected or any(
+            sha256(read(os.path.join(storage.folder, name))) != digest for name, digest in storage.hashes.items()):
+        raise ClientError(STORAGE, "The game data changed during the import. Close the game and retry.")
+
+
 def write_files(storage, files, step=lambda name: None):
     """Puts packed files into the storage. files: [(key, size, path)], checked, none of them there yet.
     step(name) is called between the steps (the tests stop there)."""
@@ -615,6 +625,7 @@ def write_files(storage, files, step=lambda name: None):
     reserved = bytes(after.d)       # old versions, but nobody writes over the new archive
     after.set_versions(versions)
 
+    _check_snapshot(storage, before)
     write_atomic(_spare(storage, "shmem.old"), before, _spare(storage, "shmem.new"))
     note = {"segment": segment, "archive": digest.hexdigest(), "before": sha256(before), "reserved": sha256(reserved),
             "previous": storage.hashes, "indexes": {n: sha256(d) for n, d in indexes.items()}}
@@ -626,6 +637,8 @@ def write_files(storage, files, step=lambda name: None):
     os.link(_spare(storage, "archive.new"), archive)
     sync_folder(storage.folder)
     step("archive in place")
+    if read(shmem_path) != before:
+        raise ClientError(STORAGE, "The game data changed while reserving space.")
     write_atomic(shmem_path, reserved, _spare(storage, "shmem.new"))
     step("space reserved")
     for name, data in indexes.items():      # (written first, named last: other programs hardly ever see only some of them)
@@ -635,9 +648,10 @@ def write_files(storage, files, step=lambda name: None):
         os.link(_spare(storage, "index." + name[:2]), os.path.join(storage.folder, name))
         step("index " + name[:2])
     sync_folder(storage.folder)
-    storage.load()
-    if any(storage.raw(key) is None for key, _, _ in files):
-        raise ClientError(STORAGE, "The new files could not be read back; the old state was restored.")
+    current = Storage(storage.game)
+    if current.hashes != note["indexes"] or any(current.raw(key) is None for key, _, _ in files):
+        raise ClientError(STORAGE, "The new indexes or files could not be read back.")
+    _check_snapshot(storage, reserved)
     write_atomic(shmem_path, bytes(after.d), _spare(storage, "shmem.new"))
     step("shmem written")
     _drop(_note(storage))
@@ -696,6 +710,8 @@ def add(game, source, step=lambda name: None):
         try:
             write_files(storage, files, step)
         except Exception:
+            refuse_if_used(game)
+            _check_paths(game)
             recover(storage)
             raise
         _drop(_mark(storage))

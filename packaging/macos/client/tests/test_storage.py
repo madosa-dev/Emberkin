@@ -376,6 +376,26 @@ class InUse(Case):
                 else:
                     self.assertEqual(self.refused(common.IN_USE, st.add, self.game.folder, self.source).details, {"programs": programs})
 
+    def test_client_opens_during_staging(self):
+        def other(name):
+            if name == "archive written":
+                self.uses.return_value = [("Wow", "u", os.path.join(self.game.archive_folder, "shmem"))]
+
+        before = self.game.state()
+        self.refused(common.IN_USE, st.add, self.game.folder, self.source, other)
+        self.assertEqual({k: v for k, v in self.game.state().items() if ".emberkin-" not in k}, before)
+        self.uses.return_value = []
+        st.add(self.game.folder, self.source)
+        self.whole()
+
+    def test_external_change_during_staging(self):
+        def other(name):
+            if name == "archive written":
+                self.game.write("Data/data/shmem", b"changed by another program")
+
+        self.refused(common.STORAGE, st.add, self.game.folder, self.source, other)
+        self.assertEqual(self.game.state()["Data/data/shmem"], b"changed by another program")
+
     def test_a_real_program(self):
         mock.patch.stopall()
         path = os.path.join(self.game.archive_folder, "shmem")
