@@ -76,9 +76,54 @@ def own_folder(path):
     return path
 
 
+# What is written below a game folder: by us, by the launcher (the logo) and by the game itself. (Interface/AddOns is not:
+# there a link to an addon's own folder is a player's choice.)
+LOGO = os.path.join(FLAVOR, "Interface", "Glues", "Common", "WOW_Classic-LogoHR.blp")
+WRITTEN = (".build.info", ".build.info.emberkin-original", ".build.info.emberkin-new", ".emberkin.lock", os.path.join("Data", "data"),
+           os.path.join("Data", "config"), os.path.join("Data", "indices"), LOGO)
+READ_ONLY = ("World of Warcraft Classic.app", "Emberkin Classic.app")     # (a link in the place of our copy is replaced, not followed)
+
+
+def _links(folder, deep=False):
+    """The links in a folder; deep: below it as well"""
+    with contextlib.suppress(FileNotFoundError, NotADirectoryError), os.scandir(folder) as items:
+        for item in items:
+            if item.is_symlink():
+                yield item.path
+            elif deep and item.is_dir(follow_symlinks=False):
+                yield from _links(item.path, True)
+
+
+def _linked(game):
+    """The first link in the way of something that is written, or None. `game` itself has been resolved by the caller."""
+    for path in WRITTEN:
+        folders = [game]
+        for part in path.split(os.sep):         # (however it is spelled: the disk may not tell upper from lower case)
+            found = []
+            for folder in folders:
+                with contextlib.suppress(FileNotFoundError, NotADirectoryError):
+                    found += [os.path.join(folder, n) for n in os.listdir(folder) if n.lower() == part.lower()]
+            if (link := next(filter(os.path.islink, found), None)):
+                return link
+            folders = found
+    flavor = os.path.join(game, FLAVOR)
+    return next((p for folder, deep in ((os.path.join(game, "Data"), False), (os.path.join(game, "Data", "data"), False), (flavor, False),
+                                        (os.path.join(flavor, "WTF"), True))
+                 for p in _links(folder, deep) if not (folder == flavor and os.path.basename(p) in READ_ONLY)), None)
+
+
+def refuse_links(game):
+    """The lock, the running-program check and the player's consent belong to this game folder. Behind a link may lie another
+    installation: nothing of it may be changed or deleted. (That the game folder itself is reached through a link is fine.)"""
+    if (link := _linked(game)):
+        name = os.path.relpath(link, game)
+        raise ClientError(STORAGE, f"{name} in the game folder is a symbolic link. Use a complete copy of the game folder.", link=name)
+
+
 @contextlib.contextmanager
 def locked(game):
-    """One of our commands at a time per game folder."""
+    """One of our commands at a time per game folder, and only in a folder without links in the way."""
+    refuse_links(game)
     fd = os.open(os.path.join(game, ".emberkin.lock"), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
         try:

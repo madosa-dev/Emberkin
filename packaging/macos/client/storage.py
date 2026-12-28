@@ -19,9 +19,10 @@ import shutil
 import struct
 import zlib
 
-from common import (BUILD, FILES, FLAVOR, NO_SPACE, STORAGE, WRONG_GAME, ClientError, locked, read, refuse_if_used, sha256,
-                    sync_folder, write_atomic)
+from common import (BUILD, FILES, FLAVOR, NO_SPACE, STORAGE, WRONG_GAME, ClientError, locked, read, refuse_if_used, refuse_links,
+                    sha256, sync_folder, write_atomic)
 
+PRODUCT = "wow_classic_era"
 BUCKETS = 16
 SEGMENT = 1 << 30                   # an archive's largest size; an index entry has 30 bits for the place in it
 HEADER = 30                         # before each file in an archive
@@ -175,37 +176,52 @@ def build_info(game):
 
 
 def game_row(game):
-    rows = [r for r in build_info(game) if r.get("Version") == BUILD and r.get("Product") == "wow_classic_era"]
+    rows = [r for r in build_info(game) if r.get("Version") == BUILD and r.get("Product") == PRODUCT]
     if len(rows) != 1 or not os.path.isdir(os.path.join(game, FLAVOR)):
         raise ClientError(WRONG_GAME, f"This game folder does not hold WoW Classic {BUILD}.")
     return rows[0]
 
 
 def localize_build_info(game, server):
-    """The client asks the download servers named in .build.info at every start: this makes them `server`. The
-    original stays beside it. False when nothing had to change."""
+    """The client asks the download servers named in .build.info at every start: this makes them `server`, in the row of
+    our product and build only. Every other byte stays: a folder can hold other games of Blizzard's, and theirs need the
+    real ones. The file with the row as Battle.net wrote it stays beside it as .build.info.emberkin-original; it is
+    written once and not again as long as that row is in it. False when nothing had to change."""
     path = os.path.join(game, ".build.info")
     data = read(path)
     lines = data.split(b"\n")
     names = [c.split(b"!")[0] for c in lines[0].rstrip(b"\r").split(b"|")]
-    if b"CDN Hosts" not in names or b"CDN Servers" not in names:
+    if not {b"CDN Hosts", b"CDN Servers", b"Version", b"Product"} <= set(names) or len(set(names)) != len(names):
         raise ClientError(WRONG_GAME, "The game folder's .build.info has an unknown form.")
-    want = {names.index(b"CDN Hosts"): server.encode(), names.index(b"CDN Servers"): b"http://%s/?maxhosts=4" % server.encode()}
-    foreign = False
-    for i, line in enumerate(lines[1:], 1):
-        end = b"\r" if line.endswith(b"\r") else b""
-        cells = line[:len(line) - len(end)].split(b"|")
-        if len(cells) != len(names):
-            continue
-        foreign = foreign or any(not re.fullmatch(rb"127\.0\.0\.1(:\d+)?|", h) for h in cells[names.index(b"CDN Hosts")].split(b" "))
-        for column, value in want.items():
-            cells[column] = value
-        lines[i] = b"|".join(cells) + end
-    new = b"\n".join(lines)
+
+    def our_row(lines):
+        """(its number, its cells, its line end), None unless there is exactly one"""
+        found = []
+        for i, line in enumerate(lines[1:], 1):
+            end = b"\r" if line.endswith(b"\r") else b""
+            cells = line[:len(line) - len(end)].split(b"|")
+            if len(cells) == len(names) and cells[names.index(b"Version")] == BUILD.encode() and cells[names.index(b"Product")] == PRODUCT.encode():
+                found.append((i, cells, end))
+        return found[0] if len(found) == 1 else None
+
+    def genuine(lines):
+        """Our row still names Battle.net's servers."""
+        row = our_row(lines) if lines[0] == names_line else None
+        return bool(row) and any(not re.fullmatch(rb"127\.0\.0\.1(:\d+)?|", h) for h in row[1][names.index(b"CDN Hosts")].split(b" "))
+
+    names_line, row = lines[0], our_row(lines)
+    if not row:
+        raise ClientError(WRONG_GAME, f"The game folder's .build.info does not name WoW Classic {BUILD} once.")
+    i, cells, end = row
+    cells = list(cells)
+    cells[names.index(b"CDN Hosts")] = server.encode()
+    cells[names.index(b"CDN Servers")] = b"http://%s/?maxhosts=4" % server.encode()
+    new = b"\n".join([*lines[:i], b"|".join(cells) + end, *lines[i + 1:]])
     if new == data:
         return False
-    if foreign:                     # (Battle.net may have written a newer one since the last time)
-        write_atomic(path + ".emberkin-original", data, path + ".emberkin-new", os.stat(path).st_mode & 0o777)
+    original = path + ".emberkin-original"
+    if genuine(lines) and not (os.path.exists(original) and genuine(read(original).split(b"\n"))):
+        write_atomic(original, data, path + ".emberkin-new", os.stat(path).st_mode & 0o777)
     write_atomic(path, new, path + ".emberkin-new")
     return True
 
@@ -427,6 +443,8 @@ def check_space(storage, table=None):
     parts = sorted([(s << 30 | offset, size) for s, offset, size in storage.places.values()] + [(place, size) for size, place in table.free()])
     if any(a + n > b for (a, n), (b, _) in zip(parts, parts[1:])):
         raise ClientError(STORAGE, "The game data's table of free space does not match its files. Use a fresh copy of the game folder.")
+    if any(named > storage.index[b][0] for b, named in enumerate(table.versions())):
+        raise ClientError(STORAGE, "An index of the game data is older than its table says: a newer one is lost. Use a fresh copy of the game folder.")
 
 
 def data_problem(storage):
@@ -545,6 +563,40 @@ def recover(storage):
     return bool(note)
 
 
+def _behind(storage, table):
+    """The table names older indexes than there are: something ended between writing the one and the other."""
+    return any(named < storage.index[b][0] for b, named in enumerate(table.versions()))
+
+
+def recovery_wanted(storage):
+    """Whether settle() has work: an addition was interrupted, or indexes and table disagree. No start before that."""
+    if os.path.lexists(_note(storage)):
+        return True
+    try:
+        return _behind(storage, Shmem(read(os.path.join(storage.folder, "shmem"))))
+    except (OSError, ClientError):
+        return False                # (data_problem says what is wrong)
+
+
+def settle(storage):
+    """Brings the storage into one consistent state before anything works with it: takes back what an interrupted add() began,
+    and writes the versions of the newest indexes into the table, as the client itself does, once every entry of theirs
+    has proved to lie in an archive and in no free part. The caller holds the lock, and nobody uses the folder.
+    Whether there was something to do."""
+    done = recover(storage)
+    path = os.path.join(storage.folder, "shmem")
+    try:
+        table = Shmem(read(path))
+    except FileNotFoundError:
+        return done                 # (as above)
+    if _behind(storage, table):
+        check_space(storage, table)
+        table.set_versions([storage.index[b][0] for b in range(BUCKETS)])
+        write_atomic(path, bytes(table.d), _spare(storage, "shmem.new"))
+        done = True
+    return done
+
+
 def check_storage(storage):
     """Our way of writing must give exactly what is there: the starts of all archives and a sample of the files."""
     known = ClientError(STORAGE, "The game data is of an unknown kind or damaged; nothing was changed.")
@@ -603,7 +655,7 @@ def _check_snapshot(storage, expected):
     # Scanning and staging can take seconds. An external updater does not take our lock and may
     # already have quit again. Never publish an old snapshot over its changed allocation table.
     refuse_if_used(storage.game)
-    _check_paths(storage.game)
+    refuse_links(storage.game)
     if read(os.path.join(storage.folder, "shmem")) != expected or any(
             sha256(read(os.path.join(storage.folder, name))) != digest for name, digest in storage.hashes.items()):
         raise ClientError(STORAGE, "The game data changed during the import. Close the game and retry.")
@@ -632,7 +684,7 @@ def write_files(storage, files, step=lambda name: None):
     before = read(shmem_path)
     after = Shmem(before)
     if after.versions() != [storage.index[b][0] for b in range(BUCKETS)]:
-        raise ClientError(STORAGE, "The game data's index and shmem do not match. Start the game once, then try again.")
+        raise ClientError(STORAGE, "The game data's index and shmem do not match.")
     total = HEADER * BUCKETS + sum(size + HEADER for _, size, _ in files)
     if total > SEGMENT:
         raise ClientError(STORAGE, "Too many files for one archive.")
@@ -713,22 +765,6 @@ def write_files(storage, files, step=lambda name: None):
     _drop_staging(storage)
 
 
-def _check_paths(game):
-    # The lock and the running-program check belong to this game folder. Following a link to
-    # another installation would let two launchers change the same archives under different locks.
-    data = os.path.join(game, "Data")
-    folder = os.path.join(data, "data")
-    bad = ClientError(STORAGE, "The game data contains a symbolic link. Use a separate copy of the game folder.")
-    if os.path.islink(data) or os.path.islink(folder):
-        raise bad
-    for root, prefixes in ((data, (".emberkin-",)), (folder, ("data.", "shmem", "CASCRepair.mrk"))):
-        if os.path.isdir(root):
-            with os.scandir(root) as items:
-                for item in items:
-                    if item.is_symlink() and (item.name.startswith(prefixes) or item.name.endswith(".idx")):
-                        raise bad
-
-
 def add(game, source, step=lambda name: None):
     """Adds what is missing from the folder `source` (one file for each, named by its key in hex). Returns what was
     done; with nothing missing, nothing is touched. If the client asks for a repair, every file is checked first; when all
@@ -736,9 +772,8 @@ def add(game, source, step=lambda name: None):
     game_row(game)
     with locked(game):
         refuse_if_used(game)
-        _check_paths(game)
         storage = Storage(game)
-        recover(storage)
+        settle(storage)
         check_space(storage)
         gone = missing(game, storage)
         repair = repair_wanted(storage)
@@ -767,7 +802,7 @@ def add(game, source, step=lambda name: None):
             write_files(storage, files, step)
         except Exception:
             refuse_if_used(game)
-            _check_paths(game)
+            refuse_links(game)
             recover(storage)
             raise
         _drop(_mark(storage))

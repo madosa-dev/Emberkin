@@ -183,6 +183,59 @@ class Add(Case):
                 self.assertEqual(self.game.state(), done)
                 self.whole()
 
+    def agree(self, s):
+        """No open journal, and the table names the indexes that are there."""
+        table = st.Shmem(common.read(os.path.join(s.folder, "shmem")))
+        self.assertEqual(table.versions(), [s.index[b][0] for b in range(16)])
+        self.assertFalse(st.recovery_wanted(s))
+        self.assertIsNone(st.data_problem(s))
+
+    def test_recovery_after_every_step(self):
+        steps, start = self.steps(), self.game.state()
+        shutil.copytree(self.game.folder, os.path.join(self.tmp, "start"))
+        for at in steps:
+            with self.subTest(step=at):
+                shutil.rmtree(self.game.folder)
+                shutil.copytree(os.path.join(self.tmp, "start"), self.game.folder)
+
+                def stop(name, at=at):
+                    if name == at:
+                        raise Stop
+                with self.assertRaises(Stop):
+                    st.add(self.game.folder, self.source, stop)
+                s = st.Storage(self.game.folder)
+                begun = at != steps[0]                  # (before that there is only a file of ours, which add() overwrites)
+                self.assertEqual((st.recovery_wanted(s), st.settle(s)), (begun, begun))
+                s = st.Storage(self.game.folder)
+                self.agree(s)
+                self.assertFalse(st.settle(s))
+                gone = len(st.missing(self.game.folder))
+                if at == "shmem written":               # (everything was in place: only the note had to go)
+                    self.assertEqual(gone, 0)
+                else:
+                    self.assertEqual((gone, self.game.state()), (len(self.game.gone), start))
+
+    def test_indexes_and_table_disagree(self):
+        """without a journal: the versions are written once every entry has proved to be in use"""
+        st.add(self.game.folder, self.source)
+        done, path = self.game.state(), os.path.join(self.game.archive_folder, "shmem")
+        self.agree(st.Storage(self.game.folder))
+        table = st.Shmem(common.read(path))
+        now = table.versions()
+        table.set_versions([now[0] - 1, *now[1:]])
+        self.game.write("Data/data/shmem", table.d)
+        s = st.Storage(self.game.folder)
+        self.assertTrue(st.recovery_wanted(s))
+        self.assertTrue(st.settle(s))
+        self.agree(st.Storage(self.game.folder))
+        self.assertEqual(self.game.state(), done)
+        table.set_versions([now[0] + 1, *now[1:]])      # an index that is not there: nothing of ours, nothing to repair
+        self.game.write("Data/data/shmem", table.d)
+        changed = self.game.state()
+        self.assertIsNotNone(st.data_problem(st.Storage(self.game.folder)))
+        self.refused(common.STORAGE, st.add, self.game.folder, self.source)
+        self.assertEqual(self.game.state(), changed)
+
     def test_rollback_requires_the_same_archive_backup_and_previous_indexes(self):
         def stop(name):
             if name == "index 0f":
@@ -475,7 +528,10 @@ class BuildInfo(Case):
                 path, original = os.path.join(game.folder, ".build.info"), common.read(os.path.join(game.folder, ".build.info"))
                 self.assertTrue(st.localize_build_info(game.folder, "127.0.0.1:9"))
                 new = common.read(path)
-                self.assertNotIn(b"cdn.invalid", new)
+                ours = [i for i, line in enumerate(original.splitlines()) if line.endswith(b"|wow_classic_era")]
+                self.assertEqual(len(ours), 1)          # every other line stays, byte for byte
+                self.assertEqual([i for i, (a, b) in enumerate(zip(original.splitlines(True), new.splitlines(True), strict=True)) if a != b], ours)
+                self.assertNotIn(b"cdn.invalid", new.splitlines()[ours[0]])
                 self.assertEqual(new.count(newline.encode()), original.count(newline.encode()))
                 row = st.game_row(game.folder)
                 self.assertEqual((row["CDN Hosts"], row["CDN Servers"]), ("127.0.0.1:9", "http://127.0.0.1:9/?maxhosts=4"))
@@ -487,11 +543,49 @@ class BuildInfo(Case):
                                  {k: v for k, v in row.items() if "CDN" not in k})
 
     def test_interrupted(self):
-        original = common.read(self.path())
+        """At the first name given the original is not saved yet, at the second it is and the file is still the old one."""
+        original, real = common.read(self.path()), os.replace
         for n in (1, 2):
-            with mock.patch.object(os, "replace", side_effect=[None] * (n - 1) + [Stop]), self.assertRaises(Stop):
+            done = []
+
+            def replace(a, b, n=n, done=done):
+                if len(done) == n - 1:
+                    raise Stop
+                real(a, b)
+                done.append(os.path.basename(b))
+            with self.subTest(n=n), mock.patch.object(os, "replace", replace), self.assertRaises(Stop):
                 st.localize_build_info(self.game.folder, "127.0.0.1:9")
+            self.assertEqual(done, [".build.info.emberkin-original"][:n - 1])
             self.assertEqual(common.read(self.path()), original)
+            self.assertEqual(os.path.exists(self.path(".build.info.emberkin-original")), n == 2)
+        self.assertEqual(common.read(self.path(".build.info.emberkin-original")), original)
+        self.assertTrue(st.localize_build_info(self.game.folder, "127.0.0.1:9"))
+        self.assertEqual(common.read(self.path(".build.info.emberkin-original")), original)
+        self.assertEqual(sorted(n for n in os.listdir(self.game.folder) if n.startswith(".build")), [".build.info", ".build.info.emberkin-original"])
+
+    def test_another_games_update(self):
+        """Battle.net changes another game's row later: it stays, and the saved original is not written again."""
+        original = common.read(self.path())
+        st.localize_build_info(self.game.folder, "127.0.0.1:9")
+        updated = common.read(self.path()).replace(b"2.5.1.1", b"2.5.1.2")
+        self.assertNotEqual(updated, common.read(self.path()))
+        self.game.write(".build.info", updated)
+        self.assertFalse(st.localize_build_info(self.game.folder, "127.0.0.1:9"))
+        self.assertEqual(common.read(self.path()), updated)
+        self.assertTrue(st.localize_build_info(self.game.folder, "127.0.0.1:81"))
+        self.assertEqual(common.read(self.path()), updated.replace(b"127.0.0.1:9", b"127.0.0.1:81"))
+        self.assertEqual(common.read(self.path(".build.info.emberkin-original")), original)
+
+    def test_a_useless_original_is_replaced(self):
+        self.game.write(".build.info.emberkin-original", b"cut off")
+        original = common.read(self.path())
+        st.localize_build_info(self.game.folder, "127.0.0.1:9")
+        self.assertEqual(common.read(self.path(".build.info.emberkin-original")), original)
+
+    def test_our_row_twice(self):
+        data = common.read(self.path())
+        self.game.write(".build.info", data + data.splitlines(True)[-1])
+        self.refused(common.WRONG_GAME, st.localize_build_info, self.game.folder, "127.0.0.1:9")
 
     def test_unknown_form(self):
         self.game.write(".build.info", b"something else")
