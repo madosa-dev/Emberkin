@@ -20,6 +20,8 @@ release contains their complete source code at exactly its state (`source-*.tar.
 - [Arctium WoW Launcher](https://arctium.io) – connects the client to custom servers. Emberkin builds it from Arctium's
   last MIT source (`third_party/arctium-wow-launcher`, origin and changes in `EMBERKIN.md`) and puts it into the
   client folder on request; Arctium itself does not support this version
+- Classic-Launcher by b4bass (MIT) and Arctium's keys and patterns (MIT) – the native Mac client's library
+  (`packaging/macos/client`, licenses beside it) is derived from them
 - [Proton](https://github.com/ValveSoftware/Proton) or [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom) –
   runs the Windows client on Linux; umu-launcher downloads it by itself on the first game start
 - [Claude](https://www.anthropic.com/claude) by Anthropic, the [OpenAI API](https://platform.openai.com), or a local

@@ -1,6 +1,6 @@
 /*
  * emberkinpatch.dylib - lets the native Mac client 1.14.2.42597 (arm64, no other) play on Emberkin's own server.
- * The changed copy of the client (app.py) loads it itself. macclient "start" hands it one file, named in the
+ * The changed copy of the client (app.py) loads it itself. nativeclient.py "start" hands it one file, named in the
  * environment variable EMBERKIN_CLIENT_START: a property list, 0600, deleted here as soon as it is read.
  *
  *   status    path: "ready" or the reason of a failure, as JSON, for the launcher
