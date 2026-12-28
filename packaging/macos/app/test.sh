@@ -30,4 +30,32 @@ for name, entries in {
     "linkParent": [file("x"),link("a","x"),file("a/z")],
 }.items(): pack("bad-"+name,entries)
 PY
-./check
+cat > service.py <<'PY'
+import fcntl, hmac, json, os, signal, sys, time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+run = os.path.join(os.environ["ETERNITY_HOME"], "run")
+guard = open(os.path.join(run, "admin.lock"), "a")
+try: fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError: sys.exit()
+try: time.sleep(float(open(os.path.join(run, "delay")).read()))
+except FileNotFoundError: pass
+with open(os.path.join(run, "starts"), "a") as f: f.write("x")
+token, ident = os.urandom(16).hex(), os.urandom(16).hex()
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        proof = hmac.digest(token.encode(), self.headers["X-Emberkin-Challenge"].encode(), "sha256").hex()
+        body = json.dumps({"proof": proof, "service_id": ident}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+server = HTTPServer(("127.0.0.1", 0), Handler)
+signal.signal(signal.SIGHUP, lambda *a: os.execv(sys.executable, [sys.executable] + sys.argv))
+path = os.path.join(run, "admin.json")
+with open(os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+    json.dump({"port": server.server_address[1], "token": token, "pid": os.getpid()}, f)
+os.replace(path + ".tmp", path)
+server.serve_forever()
+PY
+PYTHON=$(python3 -c 'import sys; print(sys.executable)') ./check

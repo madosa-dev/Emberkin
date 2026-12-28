@@ -78,6 +78,17 @@ struct Service: Equatable {
         return Service(handle: h, id: result.service_id)
     }
 
+    /// A running service holds run/admin.lock until its very end, however that comes. The pid in
+    /// admin.json proves nothing: after a crash the system may have given it to any other program.
+    /// Only looks at the lock and never takes it, so it cannot get in the way of a starting service.
+    static func alive(_ home: URL) -> Bool {
+        let fd = open(home.appendingPathComponent("run/admin.lock").path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        var lock = flock(l_start: 0, l_len: 0, l_pid: 0, l_type: Int16(F_WRLCK), l_whence: Int16(SEEK_SET))
+        return fcntl(fd, F_GETLK, &lock) == 0 && lock.l_type != Int16(F_UNLCK)
+    }
+
     private func call(_ path: String, post: Bool = false) async throws -> Data {
         var request = URLRequest(url: URL(string: handle.origin + path)!, timeoutInterval: post ? 120 : 6)
         request.setValue(handle.token, forHTTPHeaderField: "X-Admin-Token")
@@ -102,32 +113,37 @@ struct Service: Equatable {
 
     static func start(_ home: URL) async throws -> Service {
         if let service = await connect(home) { return service }
-        // A live but unresponsive process may be restarting or waking up.
-        // Never kill it or blindly start a second controller.
-        let child = Process()
-        if let h = Handle.read(home), kill(h.pid, 0) == 0 {
-            // Wait below.
-        } else {
-            child.executableURL = home.appendingPathComponent(Bootstrap.python)
-            child.arguments = ["-u", home.appendingPathComponent(Bootstrap.script).path]
-            child.currentDirectoryURL = home
-            let tmp = home.appendingPathComponent("run/tmp")
-            try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-            var env = ["ETERNITY_HOME":home.path, "HOME":NSHomeDirectory(), "PATH":"/usr/bin:/bin:/usr/sbin:/sbin",
-                       "TMPDIR":tmp.path + "/", "PYTHONNOUSERSITE":"1", "LANG":tr("en_US.UTF-8","de_DE.UTF-8")]
-            #if DEVELOPMENT
-            env["HOME"] = home.path
-            #endif
-            child.environment = env
-            child.standardInput = FileHandle.nullDevice
-            child.standardOutput = FileHandle.nullDevice
-            child.standardError = FileHandle.nullDevice
-            do { try child.run() } catch { throw Failure.service }
-        }
+        var child: Process?
         for _ in 0..<90 {
+            // One that lives but does not answer yet may be starting, restarting or waking up: wait for it.
+            // Otherwise start one. Of two at once only the holder of the lock stays, the other ends with 0.
+            if child?.isRunning != true && !alive(home) {
+                if let child, child.terminationStatus != 0 { throw Failure.service }
+                child = try launch(home)
+            }
             try await Task.sleep(nanoseconds: 300_000_000)
             if let service = await connect(home) { return service }
         }
         throw Failure.service
+    }
+
+    private static func launch(_ home: URL) throws -> Process {
+        let child = Process()
+        child.executableURL = home.appendingPathComponent(Bootstrap.python)
+        child.arguments = ["-u", home.appendingPathComponent(Bootstrap.script).path]
+        child.currentDirectoryURL = home
+        let tmp = home.appendingPathComponent("run/tmp")
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        var env = ["ETERNITY_HOME":home.path, "HOME":NSHomeDirectory(), "PATH":"/usr/bin:/bin:/usr/sbin:/sbin",
+                   "TMPDIR":tmp.path + "/", "PYTHONNOUSERSITE":"1", "LANG":tr("en_US.UTF-8","de_DE.UTF-8")]
+        #if DEVELOPMENT
+        env["HOME"] = home.path
+        #endif
+        child.environment = env
+        child.standardInput = FileHandle.nullDevice
+        child.standardOutput = FileHandle.nullDevice
+        child.standardError = FileHandle.nullDevice
+        do { try child.run() } catch { throw Failure.service }
+        return child
     }
 }

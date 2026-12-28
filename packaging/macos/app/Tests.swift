@@ -84,5 +84,67 @@ import CryptoKit
         precondition(!h.external(URL(string:"https://example.org/?q="+h.token)!))
         precondition(h.external(URL(string:"https://example.org/")!))
         print("PASS exact local origin and external links")
+        try await services(root)
+    }
+
+    static func services(_ root: URL) async throws {
+        // service.py stands in for the launcher: same lock, same handle, same proof.
+        let home = root.appendingPathComponent("World B"), run = home.appendingPathComponent("run")
+        let script = home.appendingPathComponent(Bootstrap.script), fm = FileManager.default
+        try fm.createDirectory(at:script.deletingLastPathComponent(), withIntermediateDirectories:true)
+        try fm.createDirectory(at:home.appendingPathComponent("runtime/python/bin"), withIntermediateDirectories:true)
+        try fm.createDirectory(at:run, withIntermediateDirectories:true)
+        try fm.copyItem(at:root.appendingPathComponent("service.py"), to:script)
+        try fm.createSymbolicLink(atPath:home.appendingPathComponent(Bootstrap.python).path,
+                                  withDestinationPath:ProcessInfo.processInfo.environment["PYTHON"]!)
+        func process(_ path: String, _ arguments: [String]) throws -> Process {
+            let child = Process()
+            child.executableURL = URL(fileURLWithPath:path)
+            child.arguments = arguments
+            child.environment = ["ETERNITY_HOME":home.path]
+            try child.run()
+            return child
+        }
+        func started() -> Int { (try? String(contentsOf:run.appendingPathComponent("starts"), encoding:.utf8))?.count ?? 0 }
+        func end(_ service: Service) async throws {
+            kill(service.handle.pid, SIGKILL)
+            while Service.alive(home) { try await Task.sleep(nanoseconds:50_000_000) }
+        }
+
+        // After a crash the file stays, and its pid belongs to a stranger by now.
+        let stranger = try process("/bin/sleep", ["120"])
+        defer { stranger.terminate() }
+        let stale = "{\"port\":9,\"token\":\"\(UUID().uuidString)\",\"pid\":\(stranger.processIdentifier)}"
+        try Data(stale.utf8).write(to:run.appendingPathComponent("admin.json"))
+        precondition(!Service.alive(home))
+        let first = try await Service.start(home)
+        precondition(first.handle.pid != stranger.processIdentifier && stranger.isRunning && Service.alive(home))
+        let again = try await Service.start(home)
+        precondition(again == first && started() == 1)
+        try await end(first)
+        let connected = await Service.connect(home)
+        precondition(connected == nil)
+        print("PASS start after a crash with a stale process id, and a second start joins the first")
+
+        // One that lives but needs a while is waited for, never doubled.
+        try Data("4".utf8).write(to:run.appendingPathComponent("delay"))
+        let slow = try process(home.appendingPathComponent(Bootstrap.python).path, [script.path])
+        while !Service.alive(home) { try await Task.sleep(nanoseconds:50_000_000) }
+        let waited = try await Service.start(home)
+        precondition(waited.handle.pid == slow.processIdentifier && started() == 2)
+        // A restart by execv lets go of the lock for a moment. Either one may win it.
+        kill(waited.handle.pid, SIGHUP)
+        while await Service.connect(home) == waited { try await Task.sleep(nanoseconds:10_000_000) }
+        let restarted = try await Service.start(home)
+        precondition(restarted.id != waited.id)
+        try await end(restarted)
+        print("PASS slow and restarting services")
+
+        try Data("broken".utf8).write(to:run.appendingPathComponent("delay"))
+        let began = Date()
+        do { _ = try await Service.start(home); fatalError("started a broken launcher") }
+        catch Failure.service {}
+        precondition(Date().timeIntervalSince(began) < 15)
+        print("PASS a launcher that cannot run is reported at once")
     }
 }
