@@ -215,11 +215,16 @@ static int foreign_domain(CFStringRef app) {
         || CFStringFindWithOptions(app, CFSTR("com.blizzard."), CFRangeMake(0, CFStringGetLength(app)), kCFCompareCaseInsensitive, NULL);
 }
 
+/* A launch option must never fall back to the user's preferences, even via the current application. */
+static int isolated(CFStringRef key, CFStringRef app) {
+    return foreign_domain(app) || (key && CFStringHasPrefix(key, CFSTR("Launch Options/")));
+}
+
 static CFPropertyListRef answer(CFStringRef key) {
     static const CFStringRef prefix = CFSTR("Launch Options/WoW/");
     static pthread_mutex_t once = PTHREAD_MUTEX_INITIALIZER;
     CFPropertyListRef r = NULL;
-    if (!CFStringHasPrefix(key, prefix)) return NULL;
+    if (!key || !CFStringHasPrefix(key, prefix)) return NULL;
     CFStringRef name = CFStringCreateWithSubstring(NULL, key, CFRangeMake(CFStringGetLength(prefix), CFStringGetLength(key) - CFStringGetLength(prefix)));
     if (CFEqual(name, CFSTR("WEB_TOKEN"))) {
         pthread_mutex_lock(&once);
@@ -233,31 +238,26 @@ static CFPropertyListRef answer(CFStringRef key) {
 
 static void log_setting(const char *what, CFStringRef key, CFStringRef app, const char *result) {
     char k[256] = "?", a[128] = "?";
-    CFStringGetCString(key, k, sizeof k, kCFStringEncodingUTF8);
-    CFStringGetCString(app, a, sizeof a, kCFStringEncodingUTF8);
+    if (!text_of(key, k, sizeof k)) strcpy(k, "?");
+    if (!text_of(app, a, sizeof a)) strcpy(a, "?");
     say("setting %s [%s] %s: %s", what, a, k, result);
 }
 
 static CFPropertyListRef my_CopyAppValue(CFStringRef key, CFStringRef app) {
-    if (!foreign_domain(app)) return CFPreferencesCopyAppValue(key, app);
-#ifdef TEST_WITHOUT_REDIRECT                   /* (a test build shows that its made-up settings would be read) */
-    CFPropertyListRef r = CFPreferencesCopyAppValue(key, app);
-    log_setting("read", key, app, r ? "FOUND, REDIRECT IS OFF" : "none");
-#else
-    CFPropertyListRef r = answer(key);
+    if (!isolated(key, app)) return CFPreferencesCopyAppValue(key, app);
+    CFPropertyListRef r = foreign_domain(app) ? answer(key) : NULL;
     log_setting("read", key, app, r ? "from the launcher" : "none");
-#endif
     return r;
 }
 static CFPropertyListRef my_CopyValue(CFStringRef key, CFStringRef app, CFStringRef user, CFStringRef host) {
-    return foreign_domain(app) ? NULL : CFPreferencesCopyValue(key, app, user, host);
+    return isolated(key, app) ? NULL : CFPreferencesCopyValue(key, app, user, host);
 }
 static void my_SetAppValue(CFStringRef key, CFPropertyListRef value, CFStringRef app) {
-    if (foreign_domain(app)) log_setting("write", key, app, "dropped");
+    if (isolated(key, app)) log_setting("write", key, app, "dropped");
     else CFPreferencesSetAppValue(key, value, app);
 }
 static void my_SetValue(CFStringRef key, CFPropertyListRef value, CFStringRef app, CFStringRef user, CFStringRef host) {
-    if (foreign_domain(app)) log_setting("write", key, app, "dropped");
+    if (isolated(key, app)) log_setting("write", key, app, "dropped");
     else CFPreferencesSetValue(key, value, app, user, host);
 }
 static Boolean my_AppSynchronize(CFStringRef app) { return foreign_domain(app) ? true : CFPreferencesAppSynchronize(app); }

@@ -65,6 +65,9 @@ static void test_settings(void) {
         my_SetAppValue(account, CFSTR("dropped"), battlenet[i]);
     }
     CHECK(!foreign_domain(kCFPreferencesCurrentApplication) && !foreign_domain(kCFPreferencesAnyApplication) && !foreign_domain(CFSTR("com.apple.Metal")));
+    CHECK(isolated(word, kCFPreferencesCurrentApplication) && isolated(account, kCFPreferencesAnyApplication));
+    CHECK(!isolated(CFSTR("Client/Anything"), kCFPreferencesCurrentApplication));
+    CHECK(!my_CopyAppValue(word, CFSTR("emberkin.test")));
     CFStringRef a = my_CopyAppValue(account, CFSTR(OWN_DOMAIN));
     CHECK(a && CFEqual(a, CFSTR("WoW1")));
     CFDataRef first = my_CopyAppValue(word, CFSTR(OWN_DOMAIN));
