@@ -49,3 +49,14 @@ of the distribution build. Never distribute the development app.
 
 Quit normally before replacing the entire app by hand. Keep player data
 outside the signed bundle. There is no native self-updater or login item.
+
+## Logout, restart and shutdown
+
+macOS sends the app a quit event that names the reason, and waits for the
+answer. The app then has the service stop the world and the database first,
+even with somebody in the world, and asks nothing. Only work like an update
+still gets the usual question. A world left running without the window is
+stopped by the service itself: it listens to loginwindow's notifications and
+stops at the point of no return (EternityCore `mac_session.py`). A shutdown
+that posts none, like `shutdown` in a terminal, ends all programs at once, and
+the last changes in the world may be lost.
