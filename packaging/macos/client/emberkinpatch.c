@@ -41,6 +41,7 @@
 #include <mach-o/loader.h>
 #include <mach/mach.h>
 #include <netdb.h>
+#include <objc/message.h>
 #include <objc/runtime.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -357,9 +358,12 @@ REPLACE(proxies, SCDynamicStoreCopyProxies);
 static long my_authorization(id self, SEL sel, id type) { (void)self; (void)sel; (void)type; return 3; }
 static void my_request(id self, SEL sel, id type, void (^done)(BOOL)) { (void)self; (void)sel; (void)type; if (done) done(NO); }
 static void no_microphone(void) {
-    Class c = object_getClass((id)objc_getClass("AVCaptureDevice"));
-    Method a = c ? class_getClassMethod((Class)objc_getClass("AVCaptureDevice"), sel_registerName("authorizationStatusForMediaType:")) : NULL;
-    Method r = c ? class_getClassMethod((Class)objc_getClass("AVCaptureDevice"), sel_registerName("requestAccessForMediaType:completionHandler:")) : NULL;
+    /* The class puts other methods in place when it gets its first message (macOS 27), so that comes first. That may call
+     * the client's "operator new": only once the client's code is decrypted. */
+    Class c = (Class)objc_getClass("AVCaptureDevice");
+    if (c) ((Class (*)(Class, SEL))objc_msgSend)(c, sel_registerName("class"));
+    Method a = c ? class_getClassMethod(c, sel_registerName("authorizationStatusForMediaType:")) : NULL;
+    Method r = c ? class_getClassMethod(c, sel_registerName("requestAccessForMediaType:completionHandler:")) : NULL;
     if (a) method_setImplementation(a, (IMP)my_authorization);
     if (r) method_setImplementation(r, (IMP)my_request);
     say("microphone question: %s", a && r ? "off" : "not found, macOS may ask");
@@ -615,6 +619,7 @@ static void *watch(void *arg) {
     }
     free(g_copy);
     free(g_sample);
+    no_microphone();
     atomic_store(&g_ready, 1);
     say("%d places in the code changed; connections allowed", ok);
     status("ready", 0, "");
@@ -700,7 +705,6 @@ static void emberkinpatch_init(void) {
     };
     patch_data(data, sizeof data / sizeof *data);
     g_sigSlot = (uint64_t)((uintptr_t)data[2].at - g_slide);
-    no_microphone();
 
     size_t pages = g_textSize / 4096;
     g_sample = malloc(NSAMPLE * 4096);
