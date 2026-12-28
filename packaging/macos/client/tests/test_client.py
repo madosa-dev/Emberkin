@@ -404,7 +404,10 @@ json.dump(seen, open(os.path.join(os.environ["HOME"], "seen"), "w"))
 if os.path.exists(os.path.join(os.environ["HOME"], "fail")):
     json.dump({"state": "failed", "pid": os.getpid(), "code": 74, "message": "seed: found 0 times"}, open(status, "w"))
     sys.exit(74)
-json.dump({"state": "ready", "pid": os.getpid(), "code": 0, "message": ""}, open(status, "w"))
+state = {"state": "ready", "pid": os.getpid(), "code": 0, "message": "", "files": len(orders.get("files", {}).get("names", ())), "files_problem": ""}
+if os.path.exists(os.path.join(os.environ["HOME"], "no files")):
+    state.update(files=0, files_problem="own files by ID: found 0 times instead of once")
+json.dump(state, open(status, "w"))
 """
 
 
@@ -476,6 +479,54 @@ class Start(Case):
         self.assertEqual(seen["orders"]["ports"], [1119, 8081, 8086])
         _, _, seen = self.start("--servers", "127.0.0.1:81")
         self.assertEqual(seen["orders"]["ports"], [81, 1119])
+
+    def own(self, rows, *files):
+        folder = os.path.join(self.tmp, "own")
+        for name in ("mappings", *(os.path.dirname("files/" + f) for f in files)):
+            os.makedirs(os.path.join(folder, name), exist_ok=True)
+        for name in files:
+            with open(os.path.join(folder, "files", name), "wb") as f:
+                f.write(b"x")
+        with open(os.path.join(folder, "mappings", "own.txt"), "w", encoding="utf-8") as f:
+            f.write(rows)
+        return folder
+
+    def test_own_files(self):
+        folder = self.own("5;a/x.blp\nnonsense\n6;y.blp\n", "a/x.blp", "y.blp")
+        code, answer, seen = self.start("--custom-files", folder)
+        self.assertEqual((code, answer["files"], answer["files_problem"], answer["files_skipped"]), (0, 2, None, 1))
+        self.assertEqual(seen["orders"]["files"], {"folder": os.path.join(folder, "files"), "names": {"5": "a/x.blp", "6": "y.blp"}})
+        self.assertEqual((seen["mode"], seen["arguments"]), (0o600, []))
+        with open(os.path.join(self.mine(), "home", "no files"), "w", encoding="utf-8"):
+            pass                                        # the client could not take them, and plays
+        code, answer, _ = self.start("--custom-files", folder)
+        self.assertEqual((code, answer["files"], answer["files_problem"]), (0, 0, "own files by ID: found 0 times instead of once"))
+
+    def test_all_own_files_or_no_start(self):
+        """The launcher asks this way first: it has to tell the proxy before the game runs."""
+        code, answer, _ = self.start("--custom-files", self.own("5;a.blp\n", "a.blp"), "--all-files")
+        self.assertEqual((code, answer["files"]), (0, 1))
+        with mock.patch.object(nativeclient.subprocess, "Popen", side_effect=AssertionError("started")):
+            for rows in ("5;a.blp\nnonsense\n", "nonsense\n"):
+                code, answer, _ = self.start("--custom-files", self.own(rows, "a.blp"), "--all-files")
+                self.assertEqual((code, answer["code"], answer["files_skipped"]), (20, 20, 1))
+
+    def test_the_start_goes_on_without_own_files(self):
+        code, answer, seen = self.start()
+        self.assertEqual((code, "files" in answer, "files" in seen["orders"]), (0, False, False))
+        folder = self.own("5;../../secret\n")
+        os.mkdir(os.path.join(folder, "files"))
+        for path, skipped in ((folder, 1), (os.path.join(self.tmp, "none"), 0), (self.tmp, 0)):
+            code, answer, seen = self.start("--custom-files", path)
+            self.assertEqual((code, answer["files"], answer["files_skipped"], "files" in seen["orders"]), (0, 0, skipped, False))
+            self.assertTrue(answer["files_problem"])
+        with mock.patch.object(nativeclient, "ORDERS", 500):       # more than the library reads
+            code, answer, seen = self.start("--custom-files", self.own("5;" + "x" * 90 + "\n", "x" * 90))
+        self.assertEqual((code, answer["files_problem"], "files" in seen["orders"]), (0, "too many own files", False))
+        with mock.patch.object(nativeclient, "custom_files", wraps=nativeclient.custom_files) as asked:
+            self.start("--custom-files", folder)               # what the client writes to may not lie in the folder
+        self.assertEqual(asked.call_args.args[1:4], (self.game.folder, os.path.join(self.mine(), "home"), os.path.join(self.mine(), "tmp")))
+        self.assertEqual(os.path.dirname(asked.call_args.args[4]), self.mine())
 
     def test_links_into_another_installation(self):
         """Nothing is prepared, deleted or written, neither there nor here."""
@@ -622,6 +673,103 @@ class Start(Case):
             f.write(WORD)
         nativeclient._start_folder(self.data, self.game.folder)
         self.assertEqual(os.listdir(folder), [])
+
+
+class CustomFiles(unittest.TestCase):
+    """The same rules as in CustomFileMappings.cs, for the same folder."""
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.root = os.path.join(self.tmp, "set")
+        self.files = os.path.join(self.root, "files")
+        for name in ("a.blp", "sub/b.blp", "Sub 2/ü.m2"):
+            self.put("files/" + name)
+
+    def put(self, name, data=b"x"):
+        path = os.path.join(self.root, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
+
+    def names(self, *rows, skipped=0, apart=()):
+        self.put("mappings/m.txt", "\n".join(rows).encode())
+        got, why, left = nativeclient.custom_files(self.root, *apart)
+        self.assertEqual((left, got is None), (skipped, why is not None), why)
+        if got:
+            self.assertEqual(got["folder"], self.files)
+        return got["names"] if got else None
+
+    def test_rows(self):
+        self.assertEqual(self.names("7;a.blp", "", "  8 ; sub\\b.blp ", "2147483647;Sub 2/ü.m2"),
+                         {"7": "a.blp", "8": "sub/b.blp", "2147483647": "Sub 2/ü.m2"})
+        self.put("mappings/m.txt", b"\xef\xbb\xbf7;a.blp\r\n8;sub/b.blp\r\n")                 # (as Windows writes it)
+        self.assertEqual(nativeclient.custom_files(self.root)[0]["names"], {"7": "a.blp", "8": "sub/b.blp"})
+
+    def test_a_bad_row_leaves_its_neighbours(self):
+        os.symlink("a.blp", os.path.join(self.files, "link.blp"))
+        os.symlink("sub", os.path.join(self.files, "way"))
+        os.symlink("/etc", os.path.join(self.files, "out"))
+        os.mkfifo(os.path.join(self.files, "pipe"))
+        with open(os.path.join(self.tmp, "secret"), "wb"):
+            pass
+        for row in ("0;a.blp", "-7;a.blp", "+7;a.blp", "07;a.blp", "2147483648;a.blp", "99999999999;a.blp", "x;a.blp", ";a.blp", "7", "7;", "7;a.blp;b",
+                    "٧;a.blp", "7;../secret", "7;../../secret", "7;sub/../../../secret", "7;/etc/hosts", "7;" + os.path.join(self.files, "a.blp"),
+                    "7;./a.blp", "7;sub//b.blp", "7;sub", "7;sub/", "7;gone.blp", "7;link.blp", "7;way/b.blp", "7;out/hosts", "7;pipe", "7;C:\\a.blp",
+                    "7;a.blp:x", "7;a.blp.", "7;a\0.blp", '7;"a.blp"', "7;a*.blp", "7;" + "x" * 300):
+            with self.subTest(row=row):
+                self.assertEqual(self.names("5;a.blp", row, "6;sub/b.blp", skipped=1), {"5": "a.blp", "6": "sub/b.blp"})
+        self.put("mappings/m.txt", b"5;a.blp\n7;a\xff.blp\n")
+        self.assertEqual(nativeclient.custom_files(self.root)[::2], ({"folder": self.files, "names": {"5": "a.blp"}}, 1))
+
+    def test_the_first_row_for_an_id_counts(self):
+        self.put("mappings/z.txt", b"7;a.blp\n9;a.blp\n")
+        self.put("mappings/ignored.md", b"10;a.blp\n")
+        self.assertEqual(self.names("7;sub/b.blp", "7;a.blp", skipped=2), {"7": "sub/b.blp", "9": "a.blp"})
+
+    def test_a_path_is_259_bytes_at_most(self):
+        room = nativeclient.LONGEST_PATH - len(os.fsencode(self.files)) - 1
+        for extra in (0, 1):
+            name = "ü" + "x" * (room - 2 + extra)
+            self.put("files/" + name)
+            self.assertEqual(self.names("7;" + name, skipped=extra), None if extra else {"7": name})
+
+    def test_mapping_files(self):
+        self.names("7;a.blp")
+        os.symlink("m.txt", os.path.join(self.root, "mappings", "a.txt"))
+        os.mkfifo(os.path.join(self.root, "mappings", "b.txt"))         # (empty, and does not wait)
+        os.mkdir(os.path.join(self.root, "mappings", "c.txt"))
+        self.assertEqual(self.names("7;a.blp", skipped=2), {"7": "a.blp"})
+
+    def test_too_many(self):
+        most = nativeclient.MOST_FILES
+        self.assertEqual(len(self.names(*(f"{i};a.blp" for i in range(1, most + 1)))), most)
+        self.assertIsNone(self.names(*(f"{i};a.blp" for i in range(1, most + 2))))
+
+    def test_folders(self):
+        self.names("7;a.blp")
+        for name in ("files", "mappings"):              # a link in its place, a file, nothing
+            path, aside = os.path.join(self.root, name), os.path.join(self.tmp, "aside")
+            os.rename(path, aside)
+            self.assertIsNone(nativeclient.custom_files(self.root)[0])
+            os.symlink(aside, path)
+            self.assertIsNone(nativeclient.custom_files(self.root)[0])
+            os.unlink(path)
+            self.put(name)
+            self.assertIsNone(nativeclient.custom_files(self.root)[0])
+            os.unlink(path)
+            os.rename(aside, path)
+        os.symlink(self.root, os.path.join(self.tmp, "link"))           # to the whole folder: read as what it is
+        self.assertEqual(nativeclient.custom_files(os.path.join(self.tmp, "link"))[0]["folder"], self.files)
+        odd = os.path.join(self.tmp, 'a"b')                             # it would end the name in the sandbox's rule
+        shutil.copytree(self.root, odd)
+        self.assertIsNone(nativeclient.custom_files(odd)[0])
+
+    def test_nothing_the_client_writes_to_lies_in_it(self):
+        inside, beside = os.path.join(self.files, "game"), os.path.join(self.tmp, "game")
+        self.assertIsNone(self.names("7;a.blp", apart=(beside, inside)))
+        self.assertIsNone(self.names("7;a.blp", apart=(self.files.upper(),)))
+        self.assertEqual(self.names("7;a.blp", apart=(beside, self.root, self.files + "2")), {"7": "a.blp"})
 
 
 class Commands(Case):

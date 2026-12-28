@@ -12,7 +12,7 @@ python3 nativeclient.py add     --game DIR --from DIR     adds them, from a fold
 python3 nativeclient.py recover --game DIR                takes back an addition that was interrupted ("recovery_wanted" in check)
 python3 nativeclient.py prepare --game DIR                builds or renews "Emberkin Classic.app" beside the original
 python3 nativeclient.py start   --game DIR --data DIR --portal 127.0.0.1:PORT [--proxy 127.0.0.1:PORT ...]
-                                [--servers 127.0.0.1:PORT] [--login FILE|-] [--wait]
+                                [--servers 127.0.0.1:PORT] [--login FILE|-] [--custom-files DIR [--all-files]] [--wait]
 ```
 
 `--game` is the folder with `.build.info`. `check`, `prepare` and `start` take `--app` if the original lies elsewhere. Python
@@ -62,6 +62,13 @@ for each start (the last five stay), where `client.log` says what the library di
 from the command line or the environment. `start` hands it to the library in a 0600 file that is deleted as soon as it is read.
 The library gives it to the client once, in memory, in the form Battle.net would; it is never in any settings.
 
+**Own files:** (with `--all-files` a start that could not use all of them is refused with 20 before anything runs)
+`--custom-files DIR` names the folder that Emberkin's Arctium takes on Windows: `mappings/*.txt` with lines
+`fileId;relative/path`, and `files/`. The client then opens these files in place of its own for those IDs. The rules are the ones
+of `CustomFileMappings.cs`: the first line for an ID counts, a line that leads out of `files/`, through a link or to no file is
+left out. Nothing here ends a start: if they cannot be used, the client plays without them. The answer says so:
+`files` (how many the client has), `files_problem` (why there are none, else null), `files_skipped` (lines left out).
+
 ## How it works
 
 - `storage.py` reads the build's own download list and writes one new archive and new index files.
@@ -72,6 +79,12 @@ The library gives it to the client once, in memory, in the form Battle.net would
   once, or anything about the change fails, the client ends before it can connect. Battle.net's settings (`net.battle`) and folders do not exist for the client,
   and it reaches no address but those of `--portal`, `--proxy` and `--servers`: another program on this computer is as closed
   to it as the internet.
+- With own files it changes four more places in the code. Three are the counterparts of what `ModLoader.cs` changes on Windows: opening
+  a file by its ID and by its name looks for a file on the disk always, and the function that finds the path for an ID asks our
+  table first. The fourth is ours: reading a whole file by its ID looks for one as well, because the client reads its textures anew
+  that way after a change of the graphics settings. All four or none: if one is missing, there twice, in use or cannot be written, none stays changed and the client goes
+  on without own files. The table cannot be written to once it is made. The paths in it were checked twice (here and in the library)
+  and can be opened from inside the sandbox, which lets the client read that folder but neither write to it nor run anything in it.
 - The library also closes macOS's sandbox around the client, before its first line of code: network only to these ports on this computer, no
   settings and settings files but its own and macOS's, no folder of Battle.net's, no microphone, camera or browser. macOS
   calls the function (`sandbox_init`) out of date since 10.8 but browsers rely on it. Should a new macOS refuse the profile, the

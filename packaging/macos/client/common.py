@@ -14,7 +14,7 @@ FLAVOR = "_classic_era_"
 
 # Exit codes of nativeclient.py (0: done, 1: unexpected, 2: wrong arguments)
 UNEXPECTED = 1
-WRONG_GAME, IN_USE, NO_SPACE, STORAGE, FILES, WRONG_APP, SIGNING, NOT_READY, WRONG_MAC, NOT_STARTED = range(10, 20)
+WRONG_GAME, IN_USE, NO_SPACE, STORAGE, FILES, WRONG_APP, SIGNING, NOT_READY, WRONG_MAC, NOT_STARTED, OWN_FILES = range(10, 21)
 
 
 class ClientError(Exception):
