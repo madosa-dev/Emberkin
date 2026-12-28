@@ -161,7 +161,7 @@ import WebKit
                 let setup = Bootstrap(home:home, source:source, key:key) { [weak self] text, amount in
                     Task { @MainActor in self?.welcome.progress(text, amount) }
                 }
-                if custom && !firstInstall && !setup.ready(home) { throw Failure.folder }
+                if custom && !firstInstall && !setup.installed() { throw Failure.folder }
                 try await setup.run()
                 if custom { UserDefaults.standard.set(home.path, forKey:"DataFolder") }
                 firstInstall = false

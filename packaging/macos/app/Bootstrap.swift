@@ -156,6 +156,12 @@ struct Bootstrap {
         fm.isReadableFile(atPath: base.appendingPathComponent("run/installed.json").path)
     }
 
+    func installed() -> Bool {
+        if ready(home) { return true }
+        restore()
+        return ready(home)
+    }
+
     // The launcher's update renames a folder to .old and the new one into its place. When the Mac went down in
     // between, the launcher cannot run and roll back. Put back what it needs for that, as its own next try would.
     private func restore() {
@@ -196,8 +202,7 @@ struct Bootstrap {
             guard info[.type] as? FileAttributeType == .typeDirectory,
                   info[.ownerAccountID] as? UInt32 == getuid(),
                   let mode = info[.posixPermissions] as? Int, mode & 0o022 == 0 else { throw Failure.folder }
-            restore()
-            if ready(home) { return }
+            if installed() { return }
             guard try fm.contentsOfDirectory(atPath: home.path).isEmpty,
                   try home.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false else { throw Failure.folder }
         }
