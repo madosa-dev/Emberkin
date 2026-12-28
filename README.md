@@ -7,6 +7,7 @@
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux-3b4256" alt="Windows 10/11 and Linux">
   <img src="https://img.shields.io/badge/WoW%20Classic-1.12%20server%20%C2%B7%201.14.2%20client-3b4256" alt="Server 1.12, client 1.14.2">
   <a href="#built-with-ai"><img src="https://img.shields.io/badge/built%20with-AI-e8742a" alt="Built with AI"></a>
+  <a href="https://discord.gg/sqDpCDNNpD"><img src="https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&logoColor=white" alt="Join us on Discord"></a>
 </p>
 
 **Emberkin is World of Warcraft Classic for one – with companions who feel like real players.** Invite the
@@ -25,6 +26,8 @@ for you, on your own PC.
 2. **Set up** – the launcher's **Setup** page installs server and database, gets the map data and finds your
    client. You bring your own WoW client 1.14.2.
 3. **Play** – one click takes you straight to your character list.
+
+Questions, ideas or a good story about your companions? **[Join us on Discord](https://discord.gg/sqDpCDNNpD)**.
 
 No administrator rights, no system packages. Details, terminal commands and the unsigned-setup warning on
 Windows: **[Installation](docs/installation.md)**.
