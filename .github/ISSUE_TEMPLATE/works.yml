@@ -1,0 +1,37 @@
+name: A beta works for me
+description: You played a beta and everything went well. This tells us what is ready for the next stable release.
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Emberkin version
+      description: Shown at the bottom left of the launcher.
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Linux
+        - Windows
+    validations:
+      required: true
+  - type: input
+    id: graphics
+    attributes:
+      label: Graphics card
+  - type: input
+    id: extras
+    attributes:
+      label: Client extras in use
+      description: For example HD ground or HD cities.
+  - type: input
+    id: played
+    attributes:
+      label: Time played
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything you liked, or that felt odd?
+      description: Optional. If something is broken, please use "Report a bug" in the launcher's tools instead.
