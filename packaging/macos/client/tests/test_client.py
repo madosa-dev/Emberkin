@@ -272,6 +272,7 @@ class Start(Case):
         for folder, _, names in os.walk(os.path.join(self.data, "native-client")):
             self.assertNotIn("start.plist", names)
             self.assertEqual(os.stat(folder).st_mode & 0o077, 0, folder)
+        self.assertTrue(os.path.isdir(os.path.join(self.mine(), "home", "Library", "Application Support")))    # (not left to macOS)
         with open(os.path.join(self.mine(), "home", "seen"), encoding="utf-8") as f:
             return code, answer, json.load(f)
 

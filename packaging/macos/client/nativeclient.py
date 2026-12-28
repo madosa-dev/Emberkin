@@ -145,7 +145,10 @@ def _start_folder(data, game):
     for path in old:                # (a start that was killed: nobody will read these orders any more)
         with contextlib.suppress(OSError):
             os.unlink(os.path.join(path, "start.plist"))
-    return own_folder(os.path.join(mine, "home")), own_folder(os.path.join(mine, "tmp")), tempfile.mkdtemp(prefix="start-", dir=mine)
+    home = own_folder(os.path.join(mine, "home"))
+    # Made by us: macOS would put "everyone deny delete" on them, and the player could not delete Emberkin's data folder.
+    own_folder(os.path.join(own_folder(os.path.join(home, "Library")), "Application Support"))
+    return home, own_folder(os.path.join(mine, "tmp")), tempfile.mkdtemp(prefix="start-", dir=mine)
 
 
 def _start_locked(args):
