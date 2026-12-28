@@ -137,6 +137,8 @@ class Prepare(Case):
         self.assertEqual([n for n in os.listdir(os.path.dirname(self.copy)) if n.startswith(".emb")], [])
 
     def test_interrupted(self):
+        backup = os.path.join(os.path.dirname(self.copy), ".emberkin-app-backup")
+        os.mkdir(backup)
         app.prepare(self.game.folder, self.library)
         before = self.files(self.copy)
         with open(self.library, "ab") as f:
@@ -147,6 +149,7 @@ class Prepare(Case):
         self.assertIn(".emberkin-app", os.listdir(os.path.dirname(self.copy)))
         self.assertTrue(app.prepare(self.game.folder, self.library)["changed"])
         self.assertNotIn(".emberkin-app", os.listdir(os.path.dirname(self.copy)))
+        self.assertTrue(os.path.isdir(backup))
 
     def test_refusals(self):
         self.codesign.return_value = (False, "no signature")

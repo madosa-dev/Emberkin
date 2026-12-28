@@ -183,9 +183,10 @@ def prepare(game, library, app=None):
     original, copy = paths(game, app)
     with locked(game):
         folder = os.path.dirname(copy)
-        for name in os.listdir(folder):         # left by an interrupted run
-            if name.startswith(".emberkin-app"):
-                shutil.rmtree(os.path.join(folder, name))
+        new = os.path.join(folder, ".emberkin-app")
+        for path in (new, new + "-old"):        # only the two names used by _build and _exchange
+            if os.path.lexists(path):
+                shutil.rmtree(path)
         if (problem := original_problem(original)):
             raise ClientError(WRONG_APP, problem)
         made_of = recipe(original, library)
@@ -193,7 +194,6 @@ def prepare(game, library, app=None):
             return {"changed": False, "app": copy}
         if programs_in(copy):
             raise ClientError(IN_USE, "The game is running. Close it first.")
-        new = os.path.join(folder, ".emberkin-app")
         try:
             _build(original, new, library, made_of)
             if os.path.lexists(copy):
