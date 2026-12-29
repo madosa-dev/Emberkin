@@ -15,6 +15,9 @@ app="$tmp/Emberkin.app"
 icons="$tmp/Emberkin.iconset"
 mkdir -p "$app/Contents/"{MacOS,Resources} "$icons"
 cp Info.plist "$app/Contents/"
+# The version Finder shows: the newest changelog's, without its "-beta.n" (Apple wants three numbers).
+version=$(ls ../../../docs/changelog | sed -nE 's/^([0-9]+\.[0-9]+\.[0-9]+)(-beta\.[0-9]+)?\.md$/\1/p' | sort -V | tail -n 1)
+plutil -replace CFBundleShortVersionString -string "${version:?no changelog found}" "$app/Contents/Info.plist"
 if [[ ${1:-} == development ]]; then
   plutil -replace CFBundleIdentifier -string dev.madosa.Emberkin.Test "$app/Contents/Info.plist"
 fi
