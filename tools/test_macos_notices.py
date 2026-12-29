@@ -1,6 +1,9 @@
 """Offline checks for what the release jobs keep when shrinking the Mac packages."""
+import contextlib
+import io
 import os
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -31,6 +34,29 @@ class MacNotices(unittest.TestCase):
                         file.unlink()
                         self.assertTrue(list(check.missing(root, name)), file)
                         file.write_text("test")
+
+    def test_runtime_checks_staged_notices_before_downloading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            notices = Path(tmp) / "python-notices"
+            files = [Path(name).name for name in check.REQUIRED["runtime-macos"]
+                     if name.startswith("licenses/python/standalone/")]
+            for case in ("missing", "empty", "partial"):
+                if case == "empty":
+                    notices.mkdir()
+                if case == "partial":
+                    (notices / files[0]).write_text("ok")
+                    (notices / files[1]).touch()
+                error = io.StringIO()
+                with self.subTest(case=case), contextlib.chdir(tmp), contextlib.redirect_stderr(error), \
+                        patch.object(sys, "argv", ["build_runtime.py", "--platform", "macos-arm64"]), \
+                        patch.object(runtime, "build_python_macos", side_effect=AssertionError("started build")), \
+                        patch.object(runtime, "PINS", None):
+                    with self.assertRaises(SystemExit) as result:
+                        runtime.main()
+                    self.assertEqual(result.exception.code, 2)
+                    for name in files:
+                        self.assertEqual(f"python-notices/{name}" in error.getvalue(), case != "partial" or name != files[0])
+                    self.assertFalse((Path(tmp) / "dist").exists())
 
     def test_python_keeps_both_nested_wheel_licenses(self):
         with tempfile.TemporaryDirectory() as tmp:

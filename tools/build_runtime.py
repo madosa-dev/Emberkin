@@ -33,6 +33,7 @@ import hashlib
 import io
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import subprocess
@@ -525,6 +526,15 @@ def main():
     windows, macos = args.platform == "windows-x64", args.platform == "macos-arm64"
     if macos and args.latest:
         ap.error("--latest does not work for macOS: its pins carry checksums, raise them in tools/runtime-pins.json")
+    if macos:
+        # Check the same minimum set as the final archive before fetching Python or MySQL.
+        notices = Path("python-notices")
+        required = ("LICENSE.openssl-3.txt", "LICENSE.zlib.txt")
+        missing = [str(notices / name) for name in required
+                   if not (notices / name).is_file() or not (notices / name).stat().st_size]
+        if missing:
+            ap.error("Missing or empty python-build-standalone notices (stage LICENSE* as in build.yml): "
+                     + ", ".join(missing))
     DOWNLOADS = args.downloads and os.path.abspath(args.downloads)
     os.makedirs(args.out, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="emberkin-runtime-") as tmp:
