@@ -19,9 +19,8 @@
 #                     with their libraries and OpenSSL's legacy provider, signed ad hoc
 #   proxy-macos       HermesProxy (self-contained single file, osx-arm64)
 #   client-macos      the module that starts the game's own Mac program (packaging/macos/client): its library built and
-#                     signed ad hoc, its tests run; goes into the launcher package. A release takes the four parts for macOS
-#                     together only, and this one only from the commit of this repository that it is built from
-# each checked with tools/check_macos_package.py: nothing outside the package and macOS itself is needed
+#                     signed ad hoc, its tests run; goes into the launcher package.
+#   setup-macos       Emberkin-macOS.zip with the native app, signed ad hoc. A release needs all five parts.
 #
 # and the two ways to install that serve every release (they take the newest release's files, so they need one):
 #   setup-windows     Emberkin-Setup.exe (Inno Setup): downloads the launcher and its runtime, uninstaller included
@@ -35,7 +34,7 @@ on:
   workflow_dispatch:
     inputs:
       parts:
-        description: "all, or a comma list of runtime, server, proxy, runtime-windows, server-windows, proxy-windows, windows (its three parts), runtime-macos, server-macos, proxy-macos, client-macos, macos (its four parts, not in all), setup-windows, appimage, arctium"
+        description: "all, or a comma list of runtime, server, proxy, runtime-windows, server-windows, proxy-windows, windows (its three parts), runtime-macos, server-macos, proxy-macos, client-macos, setup-macos, macos (its five parts, not in all), setup-windows, appimage, arctium"
         default: "all"
       server_ref:
         description: "EternityCore branch or commit"
@@ -611,6 +610,57 @@ jobs:
         with:
           name: arctium-win-x64
           path: dist/
+
+  setup-macos:
+    if: contains(format(',{0},', inputs.parts), ',macos,') || contains(format(',{0},', inputs.parts), ',setup-macos,')
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            packaging/macos/app
+            packaging/linux
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Test and build the native app
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          packaging/macos/app/test.sh
+          packaging/macos/app/build.sh
+      - name: Verify the shipped app and describe the ZIP
+        run: |
+          set -euo pipefail
+          mkdir dist
+          mv packaging/macos/app/build/Emberkin.zip dist/Emberkin-macOS.zip
+          ditto -x -k dist/Emberkin-macOS.zip "$RUNNER_TEMP/unpacked"
+          app="$RUNNER_TEMP/unpacked/Emberkin.app"
+          exe="$app/Contents/MacOS/Emberkin"
+          codesign --verify --deep --strict "$app"
+          test "$(lipo -archs "$exe")" = arm64
+          test "$(xcrun vtool -show-build "$exe" | awk '$1 == "minos" {print $2}')" = 26.0
+          test "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" = 26.0
+          python3 - "$app" <<'PY'
+          import hashlib, json, os, sys
+          from pathlib import Path
+          for file in Path(sys.argv[1]).rglob("*"):
+              if file.is_file() and b"TEST_" in file.read_bytes():
+                  raise SystemExit(f"Test settings in {file}")
+          path = Path("dist/Emberkin-macOS.zip")
+          data = path.read_bytes()
+          meta = dict(file=path.name, size=len(data), sha256=hashlib.sha256(data).hexdigest(),
+                      platform="macos-arm64", macos="26.0", commit=os.environ["GITHUB_SHA"])
+          Path("dist/setup-macos.json").write_text(json.dumps(meta, indent=2))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: setup-macos
+          path: dist/
+          if-no-files-found: error
 
   setup-windows:
     if: inputs.parts == 'all' || contains(format(',{0},', inputs.parts), ',setup-windows,')
