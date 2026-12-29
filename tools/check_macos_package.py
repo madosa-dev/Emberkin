@@ -78,11 +78,18 @@ def load_commands(path, arch):
 # A trailing / is a folder with something in it, a leading * a program that must be executable.
 REQUIRED = {
     "runtime-macos": ("*python/bin/python3", "*mysql/bin/mysqld", "*mysql/bin/mysql", "*mysql/bin/mysqldump",
-                      "*mysql/bin/mysqladmin", "mysql/share/charsets/", "mysql/share/english/", "licenses/SOURCE.md"),
+                      "*mysql/bin/mysqladmin", "mysql/share/charsets/", "mysql/share/english/", "licenses/SOURCE.md",
+                      "NOTICE", "licenses/mysql/LICENSE", "licenses/mysql/README", "licenses/mysql/INFO_SRC",
+                      "licenses/python/LICENSE.txt", "licenses/python/standalone/LICENSE.openssl-3.txt",
+                      "licenses/python/standalone/LICENSE.zlib.txt", "licenses/python-packages/"),
     "server-macos": ("*bin/mangosd", "*bin/realmd", "bin/Extractors/", "bin/i18n/de.json", "bin/i18n/en.json",
                      "bin/i18n/zh.json", "bin/dungeons/", "etc/mangosd.conf.dist", "etc/realmd.conf.dist",
-                     "lib/ossl-modules/legacy.dylib"),
-    "proxy-macos": ("*HermesProxy", "CSV/", "appsettings.json.eternity"),
+                     "lib/ossl-modules/legacy.dylib", "lib/licenses/NOTICE.txt", "lib/licenses/vMaNGOS-LICENSE.txt"),
+    "proxy-macos": ("*HermesProxy", "CSV/", "appsettings.json.eternity", "licenses/dotnet/LICENSE.TXT",
+                    "licenses/dotnet/THIRD-PARTY-NOTICES.TXT", "licenses/HermesProxy-LICENSE", "licenses/packages.txt",
+                    "licenses/BouncyCastle.md", "licenses/Sep.txt", "licenses/Serilog.txt", "licenses/Google.Protobuf.txt"),
+    "client-macos": ("emberkinpatch.dylib", "emberkinpatch.dylib.sha256", "LICENSE-Classic-Launcher.txt",
+                     "LICENSE-Arctium.txt"),
 }
 
 
@@ -90,6 +97,12 @@ def missing(root, name):
     """The parts of REQUIRED this package lacks; nothing is asked of a package with another name."""
     for start, parts in REQUIRED.items():
         if os.path.basename(name.rstrip("/")).startswith(start):
+            if start == "server-macos":
+                for prefix in ("libcrypto", "libmysqlclient"):
+                    folder = os.path.join(root, "lib", "licenses")
+                    if not os.path.isdir(folder) or not any(name.startswith(prefix + ".") and name.endswith("-LICENSE.txt")
+                                                           and os.path.getsize(os.path.join(folder, name)) for name in os.listdir(folder)):
+                        yield f"missing {prefix} license"
             for part in parts:
                 path = os.path.join(root, part.lstrip("*"))
                 if part.endswith("/"):

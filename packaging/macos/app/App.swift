@@ -57,6 +57,16 @@ import WebKit
 
 @main @MainActor final class App: NSObject, NSApplicationDelegate {
     static func main() {
+        // CI queries the actual compile-time flag before AppKit or any user data is touched.
+        // Optimized Swift can inline short strings such as the test environment variable names.
+        if CommandLine.arguments.dropFirst().first == "--build-configuration" {
+            #if DEVELOPMENT
+            print("development")
+            #else
+            print("release")
+            #endif
+            return
+        }
         umask(0o077)
         let app = NSApplication.shared
         let delegate = App()
