@@ -83,7 +83,7 @@ REQUIRED = {
                       "licenses/python/LICENSE.txt", "licenses/python/standalone/LICENSE.openssl-3.txt",
                       "licenses/python/standalone/LICENSE.zlib.txt", "licenses/python-packages/"),
     "server-macos": ("*bin/mangosd", "*bin/realmd", "bin/Extractors/", "bin/i18n/de.json", "bin/i18n/en.json",
-                     "bin/i18n/zh.json", "bin/dungeons/", "etc/mangosd.conf.dist", "etc/realmd.conf.dist",
+                     "bin/dungeons/", "etc/mangosd.conf.dist", "etc/realmd.conf.dist",
                      "lib/ossl-modules/legacy.dylib", "lib/licenses/NOTICE.txt", "lib/licenses/vMaNGOS-LICENSE.txt"),
     "proxy-macos": ("*HermesProxy", "CSV/", "appsettings.json.eternity", "licenses/dotnet/LICENSE.TXT",
                     "licenses/dotnet/THIRD-PARTY-NOTICES.TXT", "licenses/HermesProxy-LICENSE", "licenses/packages.txt",
