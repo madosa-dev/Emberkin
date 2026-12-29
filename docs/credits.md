@@ -20,20 +20,15 @@ release contains their complete source code at exactly its state (`source-*.tar.
 - [Arctium WoW Launcher](https://arctium.io) – connects the client to custom servers. Emberkin builds it from Arctium's
   last MIT source (`third_party/arctium-wow-launcher`, origin and changes in `EMBERKIN.md`) and puts it into the
   client folder on request; Arctium itself does not support this version
-- Optional HD textures use [Real-ESRGAN ncnn Vulkan](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan)
-  ([MIT notices](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan/blob/master/LICENSE), © 2021 Xintao Wang
-  and © 2019 nihui) with [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN)
-  ([BSD-3-Clause](https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE), © 2021 Xintao Wang).
-  The launcher downloads the [upstream package](https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0)
-  on request. Its Mac ZIP lacks a license file. See also [ncnn](https://github.com/Tencent/ncnn/blob/master/LICENSE.txt)
-  and [MoltenVK](https://github.com/KhronosGroup/MoltenVK/blob/main/LICENSE).
+- Classic-Launcher by b4bass (MIT) and Arctium's keys and patterns (MIT) – the native Mac client's library
+  (`packaging/macos/client`, licenses beside it) is derived from them
 - [Proton](https://github.com/ValveSoftware/Proton) or [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom) –
   runs the Windows client on Linux; umu-launcher downloads it by itself on the first game start
 - [Claude](https://www.anthropic.com/claude) by Anthropic, the [OpenAI API](https://platform.openai.com), or a local
   model through [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai) or another OpenAI-compatible server –
   let companions answer freely if you like (your own access needed)
 
-**Shipped components**
+**Shipped** (unchanged, with their licenses)
 
 | What | For | License | Source |
 |---|---|---|---|
@@ -45,16 +40,5 @@ release contains their complete source code at exactly its state (`source-*.tar.
 | [.NET runtime](https://github.com/dotnet/runtime) | included in the proxy | MIT | [dotnet/runtime](https://github.com/dotnet/runtime) |
 | [Noto Sans](https://github.com/notofonts/latin-greek-cyrillic) | the launcher's text font (subset to Latin) | OFL-1.1 | [notofonts](https://github.com/notofonts/latin-greek-cyrillic) |
 | [URW++ Core 35 Fonts](https://github.com/ArtifexSoftware/urw-base35-fonts): URW Bookman and P052 | the launcher's headings and tagline | AGPL-3.0 with font exception | [urw-base35-fonts](https://github.com/ArtifexSoftware/urw-base35-fonts) |
-
-**Mac editions**
-
-| Component | Use and notices |
-|---|---|
-| [MySQL Community Server 8.4](https://github.com/mysql/mysql-server/tree/8.4) | Database and command-line tools, GPL-2.0. Oracle's `licenses/mysql/LICENSE` in the runtime covers bundled components including OpenSSL, Protocol Buffers and ICU. The matching source archive is attached to the same release and named in `licenses/SOURCE.md`. |
-| [MySQL Connector/C](https://github.com/mysql/mysql-server/blob/8.4/LICENSE) | The server's libmysqlclient comes from the same Oracle build, GPL-2.0 with the Universal FOSS Exception. See the same source archive and `lib/licenses/` in the server package. |
-| [OpenSSL 3](https://github.com/openssl/openssl) from [Homebrew](https://formulae.brew.sh/formula/openssl@3) | Server encryption, including the legacy provider, Apache-2.0. Library paths and signatures adjusted for distribution. See `lib/licenses/` for the license and vMaNGOS OpenSSL exception. |
-| [Python standalone build](https://github.com/astral-sh/python-build-standalone), [psutil](https://github.com/giampaolo/psutil) and [cryptography](https://github.com/pyca/cryptography) | PSF and bundled library licenses, BSD-3-Clause and Apache-2.0 or BSD-3-Clause respectively. See `licenses/python/` and `licenses/python-packages/` in the runtime. |
-| .NET and proxy dependencies | See `licenses/` in the proxy for the .NET MIT license and third-party notices, Bouncy Castle and Sep (MIT), Google.Protobuf (BSD-3-Clause), Serilog (Apache-2.0) and package versions. |
-| Classic-Launcher by b4bass and Arctium | The Mac client helper uses code from both. The two MIT notices are included beside it in `contrib/eternity-admin/native-client/` in the launcher archive. |
 
 Which versions exactly a release contains is listed in its `manifest.json` and in `runtime/NOTICE`.

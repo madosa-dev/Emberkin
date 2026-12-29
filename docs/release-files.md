@@ -18,8 +18,3 @@ updates only the changed ones.
 | "Source code (zip/tar.gz)" | attached by GitHub itself: only the README and tools of this page, not the game | nobody |
 
 </details>
-
-<!-- macos -->
-**On a Mac**, download only `Emberkin-macOS.zip`. Unzip it and move Emberkin to Applications.
-Bring your own Classic Era 1.14.2.42597 Mac client and map data. The Mac client helper is part of
-`launcher.tar.gz`. The app downloads that archive and the runtime on first launch.
