@@ -4,7 +4,7 @@ The short version is in the [README](../README.md#get-started).
 
 ## What you need
 
-- a PC with **Windows 10/11** or **Linux**
+- a PC with **Windows 10/11** or **Linux**, or a [compatible Mac](#macos) for releases with a Mac edition
 - the **WoW client 1.14.2** – you bring it yourself
 - the **map data** for the server – the launcher helps you get it
 - if you like: an **AI** for your companions to talk with you freely – a Claude or OpenAI key, or a free
@@ -72,10 +72,33 @@ For the PowerShell installer, set `$env:EMBERKIN_LAN_FIREWALL = 'add'` before ru
 To remove the rules, set it to `'remove'` and rerun the command for the same folder before deleting it.
 This only removes the rules.
 
+## macOS
+
+You need a Mac with **Apple silicon** and **macOS 26 or later**, an internet connection and a local
+drive (APFS recommended). Bring your own **WoW Classic Era 1.14.2.42597** game folder with its
+`Data` folder, `.build.info` and `_classic_era_/World of Warcraft Classic.app`, plus the server's
+map data. A Windows executable alone won't work. Use a separate copy of the game and quit Battle.net first.
+
+1. Find a [release](https://github.com/madosa-dev/Emberkin/releases) with **Emberkin-macOS.zip**
+   under **Assets**. Unzip it, move **Emberkin.app** to **Applications** and open it.
+2. The app is signed ad hoc and Apple hasn't notarized it. If macOS says it can't verify the developer
+   and you trust this download, go to **System Settings → Privacy & Security**, scroll down to
+   **Open Anyway** beside Emberkin and confirm. If you see a damage or malware warning, stop.
+   See [Apple's instructions](https://support.apple.com/en-us/102445).
+3. Emberkin downloads the launcher and its own Python and MySQL into
+   `~/Library/Application Support/Emberkin`. If only the beta has Mac packages, the app selects
+   the beta channel automatically.
+4. In **Setup**, install the server, supply your map data and choose the game folder. Follow
+   **Mac game files** if anything is missing. Emberkin prepares its own copy of the game app.
+   Create a game account under **Accounts** and click **Play**.
+
+Keep the Application Support folder when replacing the app. It contains your world and characters.
+
 ## Release files
 
 Under [Releases](https://github.com/madosa-dev/Emberkin/releases) every version comes with a set of files. By hand you need only one:
-`Emberkin-Setup.exe` on Windows, `Emberkin-x86_64.AppImage` on Linux (or the command above). Setup,
+`Emberkin-Setup.exe` on Windows, `Emberkin-x86_64.AppImage` on Linux (or the command above),
+or `Emberkin-macOS.zip` on a supported Mac. Setup,
 AppImage and launcher fetch everything else themselves. Each release page tells what is new.
 
 | File | Content | Who downloads it |
@@ -83,11 +106,14 @@ AppImage and launcher fetch everything else themselves. Each release page tells 
 | `Emberkin-Setup.exe`, `Emberkin-x86_64.AppImage` | the installation for a new Windows or Linux PC | you, once (see above) |
 | `emberkin-install.ps1`, `emberkin-install.sh` | the same as a script, for the commands above | the command |
 | `manifest.json` | version and checksums of all files | setup, scripts and launcher |
-| `launcher.tar.gz` | the launcher (the same for both systems) | setup and scripts, the launcher on updates |
+| `launcher.tar.gz` | the launcher shared by all systems | setup and scripts, the launcher on updates |
 | `runtime-linux-x64.tar.gz`, `runtime-windows-x64.tar.gz` | its runtime: Python with pymysql and anthropic, MariaDB; on Linux umu-launcher | setup and scripts (the AppImage already has it), the launcher on Linux updates |
 | `server-linux-x64.tar.gz`, `server-windows-x64.tar.gz` | world and login server, extractors for the map data | launcher |
 | `proxy-linux-x64.tar.gz`, `proxy-windows-x64.tar.gz` | translates between the 1.14.2 client and the 1.12 server | launcher |
 | `addon.tar.gz` | the PartyBot addon for the client | launcher |
+| `Emberkin-macOS.zip` | native Mac app, when available | you, once |
+| `runtime-macos-arm64.tar.gz`, `server-macos-arm64.tar.gz`, `proxy-macos-arm64.tar.gz` | Python, MySQL, server and proxy for Apple silicon | Mac app and launcher |
+| `mysql-….tar.gz` | matching MySQL source for Mac releases | anyone interested |
 | `arctium-win-x64.tar.gz` | the Arctium WoW Launcher, built from Arctium's MIT source, with license | launcher, when it is missing in the client folder |
 | `sql.tar.gz`, `worlddb.sql.gz` | database changes and the world database for a new installation | launcher |
 | `source-….tar.gz` | the source code of this state (GPL): server, proxy and addon | whoever wants to read it |
@@ -99,7 +125,7 @@ database changes itself.
 
 ## Stable or beta
 
-The launcher follows the **stable** releases. Under **Settings → Updates** you can switch to the **beta** channel:
+The launcher normally follows the **stable** releases. A first Mac installation from a beta follows the beta channel. Under **Settings → Updates** you can switch to the **beta** channel:
 then it also takes the betas (pre-releases named like `0.12.0-beta.1`), which bring new features earlier and can
 have bugs. Report what you find with **Tools → Report a bug** in the launcher.
 
