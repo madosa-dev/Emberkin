@@ -648,6 +648,8 @@ jobs:
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
           packaging/macos/app/test.sh
+          packaging/macos/app/build.sh development
+          test "$(packaging/macos/app/build/dev/Emberkin.app/Contents/MacOS/Emberkin --build-configuration)" = development
           packaging/macos/app/build.sh
       - name: Verify the shipped app and describe the ZIP
         run: |
@@ -658,7 +660,9 @@ jobs:
           app="$RUNNER_TEMP/unpacked/Emberkin.app"
           exe="$app/Contents/MacOS/Emberkin"
           codesign --verify --deep --strict "$app"
-          test "$(lipo -archs "$exe")" = arm64
+          test "$(lipo -archs "$exe" | xargs)" = arm64
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = dev.madosa.Emberkin
+          test "$("$exe" --build-configuration)" = release
           test "$(xcrun vtool -show-build "$exe" | awk '$1 == "minos" {print $2}')" = 26.0
           test "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" = 26.0
           python3 - "$app" <<'PY'
