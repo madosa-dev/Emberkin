@@ -24,6 +24,7 @@ Out: runtime-<platform>.tar.gz (reproducible: sorted, no times, no owners) and r
 Versions: tools/runtime-pins.json (python-build-standalone tag, CPython, MariaDB, umu, pip packages with every
 dependency as a constraint); --latest takes the newest of each instead, to see what a raise of the pins brings
 (not for macOS, whose pins carry checksums). --downloads (macOS): a folder with the pinned files, wheels in wheels/.
+For macOS, stage the matching python-build-standalone LICENSE* files under python-notices/ as in build.yml.
 """
 
 import argparse
@@ -342,6 +343,11 @@ def build_python_macos(root, tmp):
     licenses = os.path.join(root, "licenses")
     os.makedirs(os.path.join(licenses, "python"))
     shutil.copyfile(os.path.join(lib, "LICENSE.txt"), os.path.join(licenses, "python", "LICENSE.txt"))
+    standalone = os.path.join(licenses, "python", "standalone")
+    os.makedirs(standalone)
+    for name in sorted(os.listdir("python-notices")):
+        if name.startswith("LICENSE") and os.path.isfile(os.path.join("python-notices", name)):
+            shutil.copyfile(os.path.join("python-notices", name), os.path.join(standalone, name))
     site = os.path.join(lib, "site-packages")
     for name in sorted(os.listdir(site)):
         path = os.path.join(site, name)
@@ -354,11 +360,13 @@ def build_python_macos(root, tmp):
             with open(os.path.join(path, "RECORD"), "w", encoding="utf-8") as f:
                 f.writelines(lines)
             texts = [os.path.join(d, f) for d, _, files in os.walk(path) for f in files
-                     if re.match(r"(?i)(licen[cs]e|copying|notice|authors)", f)]
+                     if "licenses" in os.path.relpath(d, path).split(os.sep)
+                     or re.match(r"(?i)(licen[cs]e|copying|notice|authors|third.party)", f)]
             for text in texts:
                 dst = os.path.join(licenses, "python-packages", name.removesuffix(".dist-info"))
-                os.makedirs(dst, exist_ok=True)
-                shutil.copyfile(text, os.path.join(dst, os.path.basename(text)))
+                target = os.path.join(dst, os.path.relpath(text, path))
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                shutil.copyfile(text, target)
     for dirpath, dirnames, _ in os.walk(base):
         for d in list(dirnames):
             if d == "__pycache__":
@@ -449,7 +457,8 @@ mariadb/  MariaDB Server {mariadb} (https://mariadb.org, source https://github.c
 NOTICE_MACOS = """Emberkin runtime (macOS, Apple silicon) – what is in here
 
 python/    CPython {python} (python-build-standalone, https://github.com/astral-sh/python-build-standalone):
-           PSF License and the licenses of its bundled libraries (see the project page);
+           PSF License and bundled library notices in licenses/python/ (standalone includes
+           notices for other configurations of the same upstream build too).
            with pymysql (MIT), anthropic (Apache-2.0 with earlier MIT contributions), psutil (BSD-3-Clause),
            cryptography (Apache-2.0 or BSD-3-Clause) and their dependencies
 mysql/     MySQL Community Server {mysql} (https://www.mysql.com): GPL-2.0, parts of Oracle's macOS archive,

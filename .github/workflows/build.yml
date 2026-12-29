@@ -376,6 +376,15 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.13"
+      # install_only lacks the full distribution's dependency licenses. Same tag as runtime-pins.json.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: astral-sh/python-build-standalone
+          ref: e71e6429170678ded6b7c5033cb9a71254df6260  # 20261215
+          persist-credentials: false
+          path: python-notices
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /LICENSE*
       - name: Build the runtime
         run: python3 tools/build_runtime.py --out dist --platform macos-arm64
       - name: Nothing in it needs another computer's files
@@ -508,6 +517,14 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
         with:
           dotnet-version: "11.0.x"
+      - name: Stage notices missing from NuGet packages (pinned upstream revisions)
+        run: |
+          set -euo pipefail
+          mkdir proxy-notices
+          notice() { curl --fail --silent --show-error --retry 3 "https://raw.githubusercontent.com/$2/LICENSE" -o "proxy-notices/$1.txt"; }
+          notice Google.Protobuf protocolbuffers/protobuf/cd9ea386b0feb3983d4e9ea59bd5c07bd36f8183
+          notice Sep nietras/Sep/ccee22bd9a8119692ebefd0d7a6b01dc7de34c11
+          notice Serilog serilog/serilog/4591c03ab076027498ce064ed89b549e9979f0a6
       - name: Build and package the proxy for macOS
         run: python3 EternityCore/contrib/release/build_release.py --component proxy-macos --proxy-repo EternalProxy --out dist
       - name: Nothing in it needs another computer's files
