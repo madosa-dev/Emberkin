@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 mkdir -p build
 work=$(mktemp -d "$PWD/build/check.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
-swiftc -target arm64-apple-macos26.0 -enable-bare-slash-regex -import-objc-header Archive.h \
+swiftc -D SERVICE_TEST -target arm64-apple-macos26.0 -enable-bare-slash-regex -import-objc-header Archive.h \
   Archive.swift Bootstrap.swift Service.swift Tests.swift -larchive -o "$work/check"
 cd "$work"
 python3 - <<'PY'
@@ -33,6 +33,7 @@ PY
 cat > service.py <<'PY'
 import fcntl, hmac, json, os, signal, sys, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from socketserver import TCPServer
 run = os.path.join(os.environ["ETERNITY_HOME"], "run")
 guard = open(os.path.join(run, "admin.lock"), "a")
 try: fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -61,7 +62,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body.encode())
-server = HTTPServer(("127.0.0.1", 0), Handler)
+class Server(HTTPServer):
+    def server_bind(self):      # as the launcher's: no look-up of the computer's name (half a minute on some Macs)
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+server = Server(("127.0.0.1", 0), Handler)
 signal.signal(signal.SIGHUP, lambda *a: os.execv(sys.executable, [sys.executable] + sys.argv))
 path = os.path.join(run, "admin.json")
 with open(os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:

@@ -214,7 +214,9 @@ struct Service: Equatable {
         child.environment = env
         child.standardInput = FileHandle.nullDevice
         child.standardOutput = FileHandle.nullDevice
+        #if !SERVICE_TEST       // (the check shows why a service did not start)
         child.standardError = FileHandle.nullDevice
+        #endif
         do { try child.run() } catch { throw Failure.service }
         return child
     }
