@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 mkdir -p build
 work=$(mktemp -d "$PWD/build/check.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
-swiftc -target arm64-apple-macos26.0 -enable-bare-slash-regex -import-objc-header Archive.h \
+swiftc -D SERVICE_TEST -target arm64-apple-macos26.0 -enable-bare-slash-regex -import-objc-header Archive.h \
   Archive.swift Bootstrap.swift Service.swift Tests.swift -larchive -o "$work/check"
 cd "$work"
 python3 - <<'PY'
