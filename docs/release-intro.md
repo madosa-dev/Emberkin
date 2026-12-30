@@ -13,6 +13,8 @@ talk with you and wait at the campfire while you are offline. Everything it offe
   on first start because the setup is not signed: "More info" → "Run anyway".
 - **Linux:** download [Emberkin-x86_64.AppImage](https://github.com/madosa-dev/Emberkin/releases/latest/download/Emberkin-x86_64.AppImage), make it executable
   (Properties → "Allow executing file as program") and start it.
+- **Mac (beta):** download [Emberkin-macOS.zip](https://github.com/madosa-dev/Emberkin/releases/latest/download/Emberkin-macOS.zip) for Apple silicon and
+  macOS 26 or later. Apple has not notarized it, so follow the [Mac guide](https://github.com/madosa-dev/Emberkin/blob/main/docs/installation.md#macos) on the first start.
 
 Or by command – Linux (terminal):
 
@@ -43,5 +45,5 @@ next to your hero's class.
 Drag to turn the character and hover over an item to see its stats.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/madosa-dev/Emberkin/main/docs/images/launcher-armory.png" alt="An undead paladin in the armory with the damage, bonuses and durability of the Prospector Axe" width="100%">
+  <img src="https://raw.githubusercontent.com/madosa-dev/Emberkin/main/docs/images/launcher-armory.png" alt="An undead paladin in the armory with the damage, bonuses and durability of the Onyx Claymore" width="100%">
 </p>

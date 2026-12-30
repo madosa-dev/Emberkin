@@ -28,6 +28,7 @@ body:
       options:
         - Linux
         - Windows
+        - macOS (beta)
   - type: textarea
     id: log
     attributes:

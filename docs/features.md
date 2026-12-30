@@ -31,13 +31,32 @@ Everything Emberkin does, in detail. The short version is in the [README](../REA
   flight runs short. They notice rare creatures, a locked chest nearby, nightfall or a great drop, and ask before they
   pull a rare.
 - After a long break they welcome you back, sometimes with a memory of a place you share.
-- While you are offline they practice their profession or gather in the wild. Once per game day they send
-  you a parcel by mail.
+- While you are offline they practice their profession or gather in the wild. Every third day one of them sends you a
+  small parcel by mail; the addon's options change that to every day or never. Tell them what to gather: *“Oruna, gather
+  Silverleaf”*.
+- They tell you what they are doing and why: point at a companion, or type `/pbwhy`. **Call back** ends an errand.
+- They use an item, open a quest crate or sell their junk when you say so: *“use [item] on my target”*, *“take the
+  crate”*, *“empty your bags”*.
 - One click on **Summon Companions** brings the whole group to you, wherever they are.
+
+## Stories you share
+
+- **Letters:** after a hard quest, a level or a first victory, a companion may write to you, at most once a day.
+- **Friendships:** companions who go through a lot together become fellow travellers, friends or inseparable (a companion's
+  sheet → **Affinity → Friendships**).
+- **The chronicle:** a book of your dungeons, when and with whom you beat them, and which bosses sent you home first.
+- **Tall Tales:** play the Deadmines the way a permanent companion remembers them. You pick the exaggerations; each adds a
+  rule to the run and Ember Marks to the reward. At an inn: Emberkin Hub → **Tall Tales**.
+- **The wardrobe:** everything you or a permanent companion has worn becomes a look for your account. The shirt button on
+  the character window opens it.
 
 ## Combat with a plan
 
-- Roles sort themselves out by talents and gear: tank, healer, damage.
+- Roles sort themselves out by talents and gear: tank, healer, damage. A role you give (right-click the portrait →
+  **Role**) stays, even after a restart.
+- Talents can follow a complete plan up to level 60, for a role or a tree you choose.
+- They learn how you heal and tank in dungeons and adapt a little with every fight.
+- Beside every party portrait you see that member's target and its health.
 - Companions read the server's real threat, mark targets, interrupt spells and hold enemies with Polymorph,
   Sap or traps without breaking the crowd control by accident.
 - Pulls are planned: ready check, pulls around a corner, patrols in view, area damage when it pays off, and a
@@ -59,8 +78,12 @@ Everything Emberkin does, in detail. The short version is in the [README](../REA
   The Stockade, Gnomeregan, Razorfen Kraul, Scarlet Monastery, Razorfen Downs, Zul'Farrak and Maraudon.
 - Guided runs for Uldaman, Sunken Temple, Scholomance, Blackrock Spire, Blackrock Depths, Stratholme and Dire
   Maul, with wings, keys, events, the Baron run and the Dire Maul tribute run.
-- A report at the end shows damage, healing, interrupts, deaths and the best upgrades. `/pbrun` lists your last
-  30 runs.
+- After the first boss an unfinished dungeon keeps its progress for up to 14 days, even if you quit the game. The switch is
+  in the launcher under **Settings → World**.
+- At the entrance a small window (`/pbready`) names what the group still lacks. A click lets your companions take care of it.
+- `/pbdungeon` shows the whole group's keys and attunements. On guided runs companions open doors with their own keys.
+- A report at the end shows damage, healing, interrupts, deaths and the best upgrades, and how you did yourself. `/pbrun`
+  lists your earlier runs.
 - Tactics of their own for bosses with special mechanics, such as Edwin VanCleef, Mekgineer Thermaplugg,
   Mograine and Whitemane, the pyramid event in Zul'Farrak and Darkmaster Gandling.
 
@@ -84,11 +107,20 @@ Invite up to four friends over your home network and bring your companions into 
 the orders, and everyone's bags and gold stay their own. **Settings** → **Local co-op**; never forward the game's ports
 to the internet.
 
+You can also pair up to four devices of your own there and play on your main computer's world from any of them, with your
+own account. One button switches a device between its own world and the one on your main computer.
+
 ## Loot
 
 - **Wish list** (`/wish`): up to 20 items for you or a companion, where they come from, and a whisper when one drops.
-- **Ember Marks:** last bosses drop them for your whole account. Spend them in `/shop` on loot caches, your class's
-  dungeon set, raid flasks and gifts for companions.
+- **You decide:** with only companions in your group, rare and better drops wait until you give them away, take them or let
+  the team roll. `/pbloot` brings the window back.
+- **Pass boss loot on:** rare or better boss loot that binds when picked up may change hands for two hours (`/pbloot`).
+- **Who gets which piece?** `/pbgear` shows which pieces in everyone's bags would be better for one of you.
+- **The recovery chest:** for seven days you can buy back what you or your companions sold or destroyed: uncommon and
+  better pieces, and soulbound gear.
+- **Ember Marks:** last bosses drop them for your whole account. Spend them in `/shop` on the legendary **Ember Blade**, loot
+  caches, your class's dungeon set, raid flasks and gifts for companions.
 - Hold **Shift** over a piece of gear to see who in your team it would help most. **Ctrl + left-click** locks an item in
   a companion's bags.
 
@@ -106,6 +138,12 @@ to the internet.
   them to.
 - Ask them where a quest takes you, how many are left or whether you are done.
 - *“What should we do next?”* gets you up to three suggestions with a reason.
+- **Reputation goals:** choose a faction and see every quest, hand-in and enemy that gets you there.
+- Companions can catch up on the quests before a chain you started without them, for a little money.
+- They remind you of class quests, theirs and yours, and a list shows where each one starts. Questie also shows the class
+  quests and trainers of Emberkin's own race and class pairs.
+- **The Ember Steed:** a mount of living fire with a quest line of its own, from level 40. It grows with you until 60.
+- A golden glow marks quest objects, herbs, ore and chests you can use.
 
 ## Life in the world
 
@@ -113,19 +151,29 @@ to the internet.
   points, class and profession trainers, a crafter and a looter.
 - A shop for gold, professions that grow with your companions, and supplies that refill themselves:
   ammunition for hunters, food and water from the mage.
+- Service bots from the shop: the **Gatherbot** picks herbs, ore, hides and loot, the **Questbot** offers and takes dungeon
+  quests, and the **Omnibot** is bank, auction house, mailbox, repairs, trainer and workshop in one.
+- Every recipe's tooltip says who in your team can learn it, and you can hand it over right there.
+- At docks and zeppelin towers a small board counts down to the next arrival and departure.
 - Play styles **Original**, **Relaxed** and **Fast**, or your own rates for experience, loot, gold, professions,
   reputation and affinity: launcher → **Settings** → **Rates**.
+- **The open world levels with you**, if you want it to: creatures and quests below your level adapt to you. Each character
+  chooses in the addon's **Settings → World**. Off at first.
+- **Challenges** for new characters: Hardcore, only crafted gear, or experience only from quests.
 
-## In the client: the PartyBot addon
+## In the client: the Emberkin Companions addon
 
-A window for each companion with gear, bags, bank, talents and quests, a conversation window with clickable
-answers, a threat meter and group portraits. The guide (`/emberkin`) explains all of it, with a search and every command.
+The **Emberkin Hub** (`/ember` or the minimap button) leads to every window and finds what you type. There is a window for
+each companion with gear, bags, bank, talents and quests, a conversation window with clickable answers, a threat meter and
+group portraits. The guide (`/emberkin`) explains all of it, with a search and every command.
 
 - **Team bags** next to your own: with some affection you may look into your companions' bags, later move
   items too. One button sorts their bags and merges stacks.
 - **Better gear at a glance:** a green arrow marks items in your bags that are better for your class and role
   than what you wear. The tooltip names the gain, also for quest rewards, loot and links.
 - **Fits your screen:** a companion's sheet, bags and gear list arrange themselves in the free space, down to 1024×768.
+- **Your style:** the Emberkin look or a classic WoW look, an optional look for ElvUI 1.67 (not included), a bigger mouse
+  pointer and nameplates from up to 100 yards away.
 
 ## The launcher
 
@@ -146,12 +194,23 @@ answers, a threat meter and group portraits. The guide (`/emberkin`) explains al
     <td>Rates, races and classes, co-op, updates and the pace of your companions.</td>
     <td>Setup checks everything and repairs what is missing: client, addon, map data, database.</td>
   </tr>
+  <tr>
+    <td><img src="images/launcher-graphics.png" alt="Launcher, Settings page: HD ground and HD cities, made on your own PC"></td>
+    <td><img src="images/launcher-changelog.png" alt="Launcher, Changes page: every version with its release notes"></td>
+  </tr>
+  <tr>
+    <td>Sharper ground and cities, made once on your PC from your own client. Off at first.</td>
+    <td>Click the version number at the bottom left to read what every version brought.</td>
+  </tr>
 </table>
 
 **Play** logs you straight in to your character list – no login screen, no password to type. On top of
 that: create accounts, switch addons on and off, load map data or make it from your own 1.12.1 client, and
-updates that download only the changed parts and back up your characters first. The launcher speaks English
-and German.
+updates that download only the changed parts and back up your characters first. Every version's notes are there to
+read. The launcher speaks English and German, and runs on Windows, Linux and, as a beta, on the Mac.
+
+**HD ground** and **HD cities** (**Settings → Graphics**) make sharper textures for the ground, Stormwind and Orgrimmar on
+your own PC, from your own game. They need a graphics card with Vulkan or a Mac with Apple silicon, and are off at first.
 
 **Save game** (**Settings** → **Setup**) puts your characters, companions, affinity, memories, bank, mail and quests into
 one file that another PC can load, Linux or Windows. It can also save weekly on its own. The file holds your login, so keep

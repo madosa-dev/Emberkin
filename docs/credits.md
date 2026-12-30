@@ -8,12 +8,11 @@ Emberkin stands on the shoulders of other projects – thanks to everyone who wo
 |---|---|---|
 | [vMaNGOS](https://github.com/vmangos/core) | the vanilla server (1.12), the foundation of everything | GPL-2.0 |
 | EternityCore by papercranedev-steve ([public state](https://github.com/Garebearius/EternityCore)) | the single-player fork of vMaNGOS with the AI companions (PartyBots) that Emberkin builds on | GPL-2.0 |
-| PartyBot by papercranedev-steve | the companion addon for the 1.14.2 client | – |
 | [HermesProxy](https://github.com/WowLegacyCore/HermesProxy) | translates between the modern client and the old server | GPL-3.0 |
 | [HermesProxy by Xian55](https://github.com/Xian55/HermesProxy) and EternalProxy by papercranedev-steve | the further development of the proxy that Emberkin's proxy is based on | GPL-3.0 |
 
-Emberkin's own work on these three parts lives in repositories of its own (server, addon, proxy); every
-release contains their complete source code at exactly its state (`source-*.tar.gz`).
+The companion addon, **Emberkin Companions**, is Emberkin's own. Server, proxy and addon live in repositories of their
+own; every release contains their complete source code at exactly its state (`source-*.tar.gz`).
 
 **Tools Emberkin uses** (not included)
 
