@@ -129,7 +129,7 @@ database changes itself.
 
 ## Stable or beta
 
-The launcher normally follows the **stable** releases. If you installed Emberkin on a Mac before 0.14.0, it follows the beta
+The launcher normally follows the **stable** releases. If you installed Emberkin on a Mac before 1.0.0, it follows the beta
 channel until you switch it. Under **Settings → Updates** you can switch to the **beta** channel:
 then it also takes the betas (pre-releases named like `0.12.0-beta.1`), which bring new features earlier and can
 have bugs. Report what you find with **Tools → Report a bug** in the launcher.
