@@ -36,7 +36,7 @@ the first start: **[Installation](docs/installation.md)**. The Mac edition is st
 ## What to expect
 
 - **Companions with a mind of their own** – each with a personality you hear in every line. Affection grows
-  with every fight and unlocks trust: gear swaps, bag sorting, portals, crafting. Give orders in plain chat
+  as you level, quest and clear dungeons together, and unlocks trust: gear swaps, bag sorting, portals, crafting. Give orders in plain chat
   ("stay", "follow", "trade me"), or connect an AI – Claude, OpenAI, or a free model on your own PC (Ollama,
   LM Studio) – and they understand anything you say and act on it, take tactics mid-fight, keep standing
   orders, remember what you went through and offer help on their own.
@@ -49,7 +49,7 @@ the first start: **[Installation](docs/installation.md)**. The Mac edition is st
   open them all.
 - **Raids and friends** – turn your party into a raid and fill it with mercenaries, or invite up to four friends into
   your world over your home network. You can also play on it from your own second computer.
-- **Loot that finds you** – rare drops wait until you decide who gets them, a wish list tells you when your item drops,
+- **Loot that finds you** – rare drops wait for your decision, a wish list tells you when your item drops,
   one overview shows who needs which piece, and a recovery chest gives back what you sold by mistake.
 - **The Ember Blade and the Ember Steed** – a legendary two-hander and a mount of living fire that grows with you, both
   with models made for Emberkin.
@@ -88,7 +88,7 @@ All of it in detail: **[Features](docs/features.md)** · What changed lately: **
   </tr>
   <tr>
     <td><img src="docs/images/launcher-graphics.png" alt="Launcher, Settings page: HD ground and HD cities, made on your own PC"></td>
-    <td><img src="docs/images/launcher-changelog.png" alt="Launcher, Changes page: every version with its release notes"></td>
+    <td><img src="docs/images/launcher-changelog.png" alt="Launcher, Changes page: the versions with their release notes"></td>
   </tr>
 </table>
 </details>

@@ -9,7 +9,7 @@ Everything Emberkin does, in detail. The short version is in the [README](../REA
   character list.
 - Every companion has a way of their own: chatty, taciturn, easygoing, homely, tinkerer or collector. You
   hear it in every line they say.
-- Affection grows with every fight and every quest. It unlocks trust (swapping gear, sorting bags,
+- Affection grows as companions level up with you, finish class quests and clear dungeons. It unlocks trust (swapping gear, sorting bags,
   summoning, portals, crafting on request) and brings traits such as *Night Owl*, *Collector* or
   *Last Stand*.
 - They talk with you in group chat and in whispers. They know their gear, bags, gold and quests with
@@ -46,8 +46,9 @@ Everything Emberkin does, in detail. The short version is in the [README](../REA
   sheet → **Affinity → Friendships**).
 - **The chronicle:** a book of your dungeons, when and with whom you beat them, and which bosses sent you home first.
 - **Tall Tales:** play the Deadmines the way a permanent companion remembers them. You pick the exaggerations; each adds a
-  rule to the run and Ember Marks to the reward. At an inn: Emberkin Hub → **Tall Tales**.
-- **The wardrobe:** everything you or a permanent companion has worn becomes a look for your account. The shirt button on
+  rule to the run and Ember Marks to the reward. At an inn: Emberkin Hub → **Stories → Tall Tales**.
+  Up to 12 marks a day for each character.
+- **The wardrobe:** the gear you and your permanent companions wear now or put on later becomes a look for your account. The shirt button on
   the character window opens it.
 
 ## Combat with a plan
@@ -114,12 +115,13 @@ own account. One button switches a device between its own world and the one on y
 
 - **Wish list** (`/wish`): up to 20 items for you or a companion, where they come from, and a whisper when one drops.
 - **You decide:** with only companions in your group, rare and better drops wait until you give them away, take them or let
-  the team roll. `/pbloot` brings the window back.
-- **Pass boss loot on:** rare or better boss loot that binds when picked up may change hands for two hours (`/pbloot`).
-- **Who gets which piece?** `/pbgear` shows which pieces in everyone's bags would be better for one of you.
-- **The recovery chest:** for seven days you can buy back what you or your companions sold or destroyed: uncommon and
-  better pieces, and soulbound gear.
-- **Ember Marks:** last bosses drop them for your whole account. Spend them in `/shop` on the legendary **Ember Blade**, loot
+  the team roll. If you walk off or the corpse is about to vanish, the team rolls. `/pbloot` brings the window back.
+- **Pass boss loot on:** rare or better boss gear that binds when picked up may go to someone who was there for the kill, for
+  up to two hours (`/pbloot`).
+- **Who gets which piece?** `/pbgear` shows which pieces in your bags and your companions' would be better for one of you.
+- **The recovery chest:** for up to seven days you can buy back what you or your companions sold or destroyed: uncommon and
+  better pieces, and soulbound gear, at most 60 per account.
+- **Ember Marks:** last bosses can give them, for your whole account; below level 45 it is a matter of luck. Spend them in `/shop` on the legendary **Ember Blade**, loot
   caches, your class's dungeon set, raid flasks and gifts for companions.
 - Hold **Shift** over a piece of gear to see who in your team it would help most. **Ctrl + left-click** locks an item in
   a companion's bags.
@@ -138,7 +140,7 @@ own account. One button switches a device between its own world and the one on y
   them to.
 - Ask them where a quest takes you, how many are left or whether you are done.
 - *“What should we do next?”* gets you up to three suggestions with a reason.
-- **Reputation goals:** choose a faction and see every quest, hand-in and enemy that gets you there.
+- **Reputation goals:** choose a faction and see which quests, hand-ins and enemies get you there.
 - Companions can catch up on the quests before a chain you started without them, for a little money.
 - They remind you of class quests, theirs and yours, and a list shows where each one starts. Questie also shows the class
   quests and trainers of Emberkin's own race and class pairs.
@@ -153,19 +155,19 @@ own account. One button switches a device between its own world and the one on y
   ammunition for hunters, food and water from the mage.
 - Service bots from the shop: the **Gatherbot** picks herbs, ore, hides and loot, the **Questbot** offers and takes dungeon
   quests, and the **Omnibot** is bank, auction house, mailbox, repairs, trainer and workshop in one.
-- Every recipe's tooltip says who in your team can learn it, and you can hand it over right there.
+- A recipe's tooltip says who in your team can learn it. The scroll below your companions' bags hands it over.
 - At docks and zeppelin towers a small board counts down to the next arrival and departure.
 - Play styles **Original**, **Relaxed** and **Fast**, or your own rates for experience, loot, gold, professions,
   reputation and affinity: launcher → **Settings** → **Rates**.
 - **The open world levels with you**, if you want it to: creatures and quests below your level adapt to you. Each character
   chooses in the addon's **Settings → World**. Off at first.
-- **Challenges** for new characters: Hardcore, only crafted gear, or experience only from quests.
+- **Challenges** for new characters: Hardcore, only crafted gear, or experience only from quests (hub → **Shop**).
 
 ## In the client: the Emberkin Companions addon
 
 The **Emberkin Hub** (`/ember` or the minimap button) leads to every window and finds what you type. There is a window for
 each companion with gear, bags, bank, talents and quests, a conversation window with clickable answers, a threat meter and
-group portraits. The guide (`/emberkin`) explains all of it, with a search and every command.
+group portraits. The guide (`/emberkin`) explains all of it, with a search and a list of commands.
 
 - **Team bags** next to your own: with some affection you may look into your companions' bags, later move
   items too. One button sorts their bags and merges stacks.
@@ -196,17 +198,17 @@ group portraits. The guide (`/emberkin`) explains all of it, with a search and e
   </tr>
   <tr>
     <td><img src="images/launcher-graphics.png" alt="Launcher, Settings page: HD ground and HD cities, made on your own PC"></td>
-    <td><img src="images/launcher-changelog.png" alt="Launcher, Changes page: every version with its release notes"></td>
+    <td><img src="images/launcher-changelog.png" alt="Launcher, Changes page: the versions with their release notes"></td>
   </tr>
   <tr>
     <td>Sharper ground and cities, made once on your PC from your own client. Off at first.</td>
-    <td>Click the version number at the bottom left to read what every version brought.</td>
+    <td>Click the version number at the bottom left to read what each stable version and the current beta brought.</td>
   </tr>
 </table>
 
 **Play** logs you straight in to your character list – no login screen, no password to type. On top of
 that: create accounts, switch addons on and off, load map data or make it from your own 1.12.1 client, and
-updates that download only the changed parts and back up your characters first. Every version's notes are there to
+updates that download only the changed parts and back up your characters first. The release notes are there to
 read. The launcher speaks English and German, and runs on Windows, Linux and, as a beta, on the Mac.
 
 **HD ground** and **HD cities** (**Settings → Graphics**) make sharper textures for the ground, Stormwind and Orgrimmar on
