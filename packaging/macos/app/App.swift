@@ -78,6 +78,7 @@ import WebKit
     let window = NSWindow(contentRect: NSRect(x:0,y:0,width:720,height:460),
                           styleMask: [.titled,.closable,.miniaturizable,.resizable], backing:.buffered, defer:false)
     let welcome = Welcome()
+    var statusItem: NSStatusItem?
     var home: URL!
     var browser: Browser?
     var monitor: Task<Void,Never>?
@@ -128,6 +129,7 @@ import WebKit
         window.contentMinSize = NSSize(width:600,height:400)
         window.contentView = welcome
         window.center()
+        installStatusItem()
         front()
         NSWorkspace.shared.notificationCenter.addObserver(self, selector:#selector(wake),
             name:NSWorkspace.didWakeNotification, object:nil)
@@ -395,10 +397,36 @@ import WebKit
         _ = await ask(alert)
         return false
     }
-    func applicationWillTerminate(_ notification: Notification) { monitor?.cancel(); awake(false) }
+    // Keep the regular Dock icon and the retained window as a second way back
+    // when the menu bar runs out of space. Closing the window never quits.
+    func installStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let source: NSImage? = NSApp.applicationIconImage
+        guard let button = item.button, let icon = source?.copy() as? NSImage else {
+            NSStatusBar.system.removeStatusItem(item)
+            return
+        }
+        icon.size = NSSize(width:18, height:18)
+        button.image = icon
+        button.toolTip = "Emberkin"
+        button.target = self
+        button.action = #selector(front)
+        statusItem = item
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
+        monitor?.cancel()
+        awake(false)
+    }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { front(); return true }
     @objc func reopenWindow(_ note: Notification) { front() }
-    @objc func front() { window.deminiaturize(nil); window.makeKeyAndOrderFront(nil); NSApp.activate() }
+    @objc func front() {
+        if NSApp.isHidden { NSApp.unhide(nil) }
+        window.deminiaturize(nil)
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
     @objc func reload() { if disconnected { begin() } else { browser?.home() } }
     @objc func zoom(_ item:NSMenuItem) {
         guard let view = browser?.view else { return }
